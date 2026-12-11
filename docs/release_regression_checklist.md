@@ -1,6 +1,6 @@
 # Release Regression Checklist
 
-Use this checklist before packaging or publishing Dispatcher Core `2.4.7` (current) or the next release cut from the same MVC baseline.
+Use this checklist before packaging or publishing the current Dispatcher Core release or the next release cut from the same MVC baseline.
 
 ## Source Gate
 
@@ -43,7 +43,8 @@ Use this checklist before packaging or publishing Dispatcher Core `2.4.7` (curre
 
 - Complete the full packaged validation flow in [docs/packaged_windows_validation_runbook.md](./packaged_windows_validation_runbook.md).
 - Confirm the built EXE name matches the release version and launches without recovery, updater, or security regressions.
-- Confirm side-by-side EXE handoff and obsolete-EXE cleanup still work as expected.
+- Confirm side-by-side EXE handoff retargets the existing taskbar pin to the new version, and launching the pin opens that version.
+- Confirm obsolete-EXE cleanup does not remove the executable currently targeted by the taskbar pin.
 
 ## Release Hygiene
 

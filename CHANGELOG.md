@@ -33,6 +33,12 @@ Version headings below are aligned to the current `2.x` release line used by Dis
   - Cached latest backup mtime per backup directory and switched to `os.scandir()` in `app/persistence.py` to eliminate repeated directory scans in `write_json_with_backup()`.
   - Added diff-based snapshot comparison in `RateManagerModel.save_data()` to skip no-op writes when dataset contents are unchanged.
 
+## [2.5.9] - 2026-12-11
+
+### Fixed
+
+- Retarget existing Windows taskbar pins from older versioned executables to the newly launched executable, preserving shortcut arguments and preventing pins from reopening archived versions.
+
 ## [2.5.8] - 2026-12-11
 
 ### Added

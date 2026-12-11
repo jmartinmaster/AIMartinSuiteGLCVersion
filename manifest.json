@@ -1,5 +1,5 @@
 {
-    "version": "2.5.8",
+    "version": "2.5.9",
     "release_channel": "stable",
     "artifacts": {
         "app/about.py": {
@@ -12,7 +12,7 @@
             "sha256": "80c08782776d971f888cb439952bfd2a6a249413843d623ea085e2510e229cf9"
         },
         "app/app_platform.py": {
-            "sha256": "5b171b31e43b298cd316fc9c7a941677e2a38d3ec876a10504ac40b184d99e56"
+            "sha256": "df0e7167d48fd7b290d280585be3b1a12fea5a13a845f434eec985a98552e045"
         },
         "app/controllers/about_qt_controller.py": {
             "sha256": "26516c6c6808784e8e075dceea332430cf6ba6f2db10eaae9c09360bd9fbaa57"
@@ -69,7 +69,7 @@
             "sha256": "488785fbb00e5a76ac4cb3a17880777cea62944af646ffb4a6ee94efd1c5c06d"
         },
         "app/form_definition_registry.py": {
-            "sha256": "39146ab514faf84669909dfdf976215c61d6d8ec92c18a03679e06bf44b370d3"
+            "sha256": "643e50e0297a426997be5624288f699ade1eade97e4452922469b4c851c6a44b"
         },
         "app/help_viewer.py": {
             "sha256": "48644a2a3002ac110e6d1804dfab0900aee9e6e67d5202e34df6b7679369a676"
@@ -105,7 +105,7 @@
             "sha256": "ad5906e19a390c67dd3f684c57bd5a5973c6639933ec6bdff5e9cb2bf884089a"
         },
         "app/models/rate_manager_model.py": {
-            "sha256": "ab26460a7f4a374eea3aabb3d8a48f5ce5b0b7ec3416c092a45422215b88b4c2"
+            "sha256": "607423b0e36d4f29375cce92f37326d0d4a1d822103fadf23fc95a79743dcb8f"
         },
         "app/models/recovery_viewer_model.py": {
             "sha256": "194ccbd37084d813168f73cfab2fcd3390b6948b80a7bf8d51ca23dcfa32278e"
@@ -117,13 +117,13 @@
             "sha256": "962ac0b284a657e5a21b7c972b702ab2e6792d7222a81fc6ff1f480fed2e955a"
         },
         "app/module_registry.py": {
-            "sha256": "8f7c442a8964abfe2d6454b3e98f15bc8b8dee5c430ad87c90599244c3426f85"
+            "sha256": "a7ba50264575685261819d0905166d43a2cf784b8124dc959cfe2fee28d1a663"
         },
         "app/native_security_verifier.py": {
             "sha256": "2bf4135b6748628a1e07cf6e97ffcbe782120d6fca99a4d67aa15fd0ceb5bab4"
         },
         "app/persistence.py": {
-            "sha256": "f654990eca165e20553e3ec46057d008b6a1182f633e9e9ab0bf51c7abd2b41d"
+            "sha256": "bd061f9468bc36593091ecbb366821e51a37b64558a32fbf72d741b2c0d99fc5"
         },
         "app/production_log.py": {
             "sha256": "3126ca9020901d2f1d5d7a66422fb44057c332ecce0b58e86ab21b9bd9e4459b"
@@ -171,7 +171,7 @@
             "sha256": "9e9ce34a550351e08bb7b19a4b288b70ca8da0b8313d8ba1c5d69946e37e9443"
         },
         "app/theme_manager.py": {
-            "sha256": "9b540c178542e6956808ec8ed0d05301d2c1f8df9ac2b5fd79667b1acf08d4b7"
+            "sha256": "fda1af6f72b006886de5c110846c33f9c85d42f8fcbed79e6e5086bc0ef151b4"
         },
         "app/update_bindings.py": {
             "sha256": "dfbf1e2b4dfaa9773e34ed6de53fb0852fcd18dad62c55c8aeebc94b2427e437"
@@ -276,5 +276,5 @@
             "sha256": "18e536b0e6f84fc080981cdc5a43072ad809360d3e0d5c648644aebbe22b4e78"
         }
     },
-    "signature": "490801757299ce3282c328aca5a746a79cfc3f562ef9bf248e9f002ff612b821b61e92112d23514472e4dce5239aa06392cec1b0f92c0256899993a88b74a90f"
+    "signature": "42861317033e4a0fc2d1c9556d94177a4666681c77dbb1998d3d90cf84129c8cd32c817a8504edfe0d60cfb153d6bd8c88249111147fada05f987a1c40ea6703"
 }
