@@ -1,5 +1,5 @@
 {
-    "version": "2.5.8",
+    "version": "2.5.9",
     "release_channel": "stable",
     "artifacts": {
         "app/about.py": {
@@ -12,7 +12,7 @@
             "sha256": "80c08782776d971f888cb439952bfd2a6a249413843d623ea085e2510e229cf9"
         },
         "app/app_platform.py": {
-            "sha256": "5b171b31e43b298cd316fc9c7a941677e2a38d3ec876a10504ac40b184d99e56"
+            "sha256": "df0e7167d48fd7b290d280585be3b1a12fea5a13a845f434eec985a98552e045"
         },
         "app/controllers/about_qt_controller.py": {
             "sha256": "26516c6c6808784e8e075dceea332430cf6ba6f2db10eaae9c09360bd9fbaa57"
@@ -276,5 +276,5 @@
             "sha256": "18e536b0e6f84fc080981cdc5a43072ad809360d3e0d5c648644aebbe22b4e78"
         }
     },
-    "signature": "490801757299ce3282c328aca5a746a79cfc3f562ef9bf248e9f002ff612b821b61e92112d23514472e4dce5239aa06392cec1b0f92c0256899993a88b74a90f"
+    "signature": "3d52123c71f36dbf93dcae27bb631f609366b3fe667d303bc92b2ba4c1c7af4cc6c67f4be9e39d873a81fe8887ccdcdce3e492db48ecd6b544a8da731d0b7f0f"
 }

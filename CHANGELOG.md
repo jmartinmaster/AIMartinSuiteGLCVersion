@@ -4,6 +4,12 @@ This changelog tracks the main branch release line for Production Logging Center
 
 Version headings below are aligned to the current `2.x` release line used by Dispatcher Core. Earlier work has been grouped into practical release milestones so the shipped feature history is easier to follow without rewriting older module version markers.
 
+## [2.5.9] - 2026-12-11
+
+### Fixed
+
+- Retarget existing Windows taskbar pins from older versioned executables to the newly launched executable, preserving shortcut arguments and preventing pins from reopening archived versions.
+
 ## [2.5.8] - 2026-12-11
 
 ### Added

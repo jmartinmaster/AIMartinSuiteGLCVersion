@@ -40,10 +40,15 @@ from app.theme_manager import (
 )
 from app.utils import resource_path
 from app.controllers.app_controller import Dispatcher
-from app.app_platform import SPLASH_LOGO_RELATIVE_PATH, apply_app_icon, apply_windows_app_id
+from app.app_platform import (
+    SPLASH_LOGO_RELATIVE_PATH,
+    apply_app_icon,
+    apply_windows_app_id,
+    retarget_pinned_taskbar_shortcuts,
+)
 
 __module_name__ = "Dispatcher Core"
-__version__ = "2.5.8"
+__version__ = "2.5.9"
 LAYOUT_MANAGER_QT_SESSION_ENV = "AIMARTIN_LAYOUT_MANAGER_QT_SESSION"
 
 
@@ -193,6 +198,11 @@ def run_application(main_module=None, initial_module_name=None):
     from app.views.pyqt6_host_shell_view import PyQt6HostShellView
 
     apply_windows_app_id()
+    if getattr(sys, "frozen", False) and sys.platform.startswith("win"):
+        try:
+            retarget_pinned_taskbar_shortcuts(sys.executable, __version__)
+        except Exception as exc:
+            log_exception("launcher.retarget_taskbar_shortcuts", exc)
     application = create_qt_application(theme_name=theme_name)
     apply_app_icon(application)
     startup_splash = None

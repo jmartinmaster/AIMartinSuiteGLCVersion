@@ -16,10 +16,12 @@
 __module_name__ = "App Platform"
 __version__ = "1.0.0"
 
-import os
-import sys
+import base64
 import ctypes
+import os
+import shutil
 import subprocess
+import sys
 from ctypes import wintypes
 
 from PIL import Image
@@ -29,7 +31,7 @@ try:
 except ImportError:
     QIcon = None
 
-from app.app_identity import LEGACY_EXE_NAME, normalize_version, parse_version, parse_versioned_exe_name
+from app.app_identity import APP_NAME, LEGACY_EXE_NAME, normalize_version, parse_version, parse_versioned_exe_name
 from app.app_logging import log_exception
 from app.utils import resource_path
 
@@ -185,6 +187,103 @@ def apply_windows_app_id():
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WINDOWS_APP_ID)
     except Exception:
         pass
+
+
+def retarget_pinned_taskbar_shortcuts(current_executable, current_version, shortcuts_directory=None):
+    if not sys.platform.startswith("win"):
+        return 0
+
+    executable_path = os.path.abspath(current_executable)
+    if not parse_versioned_exe_name(os.path.basename(executable_path)):
+        return 0
+
+    version_parts = parse_version(current_version)
+    if version_parts is None:
+        raise ValueError(f"Invalid application version: {current_version!r}")
+
+    if shortcuts_directory is None:
+        app_data = os.environ.get("APPDATA")
+        if not app_data:
+            return 0
+        shortcuts_directory = os.path.join(
+            app_data,
+            "Microsoft",
+            "Internet Explorer",
+            "Quick Launch",
+            "User Pinned",
+            "TaskBar",
+        )
+    if not os.path.isdir(shortcuts_directory):
+        return 0
+
+    powershell = shutil.which("powershell.exe")
+    if not powershell:
+        raise FileNotFoundError("Windows PowerShell was not found")
+
+    encoded_values = [
+        base64.b64encode(value.encode("utf-8")).decode("ascii")
+        for value in (executable_path, os.path.abspath(shortcuts_directory), APP_NAME)
+    ]
+    target_path_b64, shortcuts_directory_b64, app_name_b64 = encoded_values
+    version_text = ".".join(str(part) for part in normalize_version(version_parts))
+    script = f"""
+$ErrorActionPreference = 'Stop'
+$targetPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target_path_b64}'))
+$shortcutsDirectory = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{shortcuts_directory_b64}'))
+$appName = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{app_name_b64}'))
+$targetVersion = [version]'{version_text}'
+$targetDirectory = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($targetPath))
+$pattern = '^' + [regex]::Escape($appName) + '_v(?<version>\\d+\\.\\d+(?:\\.\\d+)?)\\.exe$'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MartinShellNotify {{
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern void SHChangeNotify(uint eventId, uint flags, string item, IntPtr item2);
+}}
+'@
+$shell = New-Object -ComObject WScript.Shell
+$updated = 0
+foreach ($shortcutFile in Get-ChildItem -LiteralPath $shortcutsDirectory -Filter '*.lnk' -File) {{
+    $shortcut = $shell.CreateShortcut($shortcutFile.FullName)
+    $oldTarget = $shortcut.TargetPath
+    if ([string]::IsNullOrWhiteSpace($oldTarget)) {{ continue }}
+    $match = [regex]::Match([IO.Path]::GetFileName($oldTarget), $pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if (!$match.Success) {{ continue }}
+    $oldFullPath = [IO.Path]::GetFullPath($oldTarget)
+    $oldDirectory = [IO.Path]::GetDirectoryName($oldFullPath)
+    if (![string]::Equals($oldDirectory, $targetDirectory, [StringComparison]::OrdinalIgnoreCase)) {{ continue }}
+    $oldVersionText = $match.Groups['version'].Value
+    if ($oldVersionText.Split('.').Count -eq 2) {{ $oldVersionText += '.0' }}
+    if ([version]$oldVersionText -ge $targetVersion) {{ continue }}
+    $iconMatch = [regex]::Match($shortcut.IconLocation, '^(?<path>.*?),(?<index>-?\\d+)$')
+    if ($iconMatch.Success -and [string]::Equals($iconMatch.Groups['path'].Value, $oldFullPath, [StringComparison]::OrdinalIgnoreCase)) {{
+        $shortcut.IconLocation = $targetPath + ',' + $iconMatch.Groups['index'].Value
+    }}
+    $shortcut.TargetPath = $targetPath
+    $shortcut.WorkingDirectory = $targetDirectory
+    $shortcut.Save()
+    [MartinShellNotify]::SHChangeNotify(0x00002000, 0x0005, $shortcutFile.FullName, [IntPtr]::Zero)
+    $updated++
+}}
+[Console]::Out.Write($updated)
+"""
+    encoded_script = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded_script],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        check=False,
+    )
+    if result.returncode != 0:
+        details = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(f"Could not update pinned taskbar shortcuts: {details}")
+    try:
+        return int(result.stdout.strip() or "0")
+    except ValueError as exc:
+        raise RuntimeError("Could not read the taskbar shortcut update result") from exc
 
 
 def apply_windows_window_icons(root):

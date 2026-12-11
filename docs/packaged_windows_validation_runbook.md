@@ -88,8 +88,9 @@ Use this runbook on a Windows packaging machine after building the next EXE rele
 1. If a newer packaged EXE is available from the configured repository, start the stable update flow.
 2. Confirm the newer EXE downloads beside the current one instead of overwriting it in place.
 3. Confirm stale external module overrides are cleaned up before handoff when expected.
-4. Confirm the newer EXE launches successfully.
-5. Confirm the app later offers cleanup of older EXE copies and ignores the running `2.4.7` build itself.
+4. Confirm the newer EXE launches successfully and reports the expected version.
+5. Confirm the existing taskbar pin now targets the newer versioned EXE; close the app and reopen it from the pin.
+6. Confirm the app later offers cleanup of older EXE copies without removing the executable targeted by the pin.
 
 ## Sign-Off
 
