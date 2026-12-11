@@ -240,10 +240,14 @@ class RateManagerQtView(QMainWindow):
         return self.search_input.text()
 
     def refresh_table(self, rows):
-        self.table.setRowCount(len(rows))
-        for row_index, row in enumerate(rows):
-            self.table.setItem(row_index, 0, QTableWidgetItem(str(row[0])))
-            self.table.setItem(row_index, 1, QTableWidgetItem(str(row[1])))
+        self.table.setUpdatesEnabled(False)
+        try:
+            self.table.setRowCount(len(rows))
+            for row_index, row in enumerate(rows):
+                self.table.setItem(row_index, 0, QTableWidgetItem(str(row[0])))
+                self.table.setItem(row_index, 1, QTableWidgetItem(str(row[1])))
+        finally:
+            self.table.setUpdatesEnabled(True)
         self.set_status(f"Loaded {len(rows)} registry entry item(s).")
 
     def get_selected_part(self):

@@ -1,5 +1,5 @@
 {
-    "version": "2.5.9",
+    "version": "2.6.0",
     "release_channel": "dev",
     "artifacts": {
         "app/about.py": {
@@ -45,7 +45,7 @@
             "sha256": "21828bab816fa0193a783a1918d654069f1a3d45115139033bf25dd15e97a85d"
         },
         "app/controllers/settings_manager_qt_controller.py": {
-            "sha256": "f99036b332182d593bf2e8b8ef064c59d59330266916117ec735679dd102f9ea"
+            "sha256": "1254b138b4543ee5245b5b209e9c686265dca6b78973bc5da7140ab6df99e4d7"
         },
         "app/crash_handler.py": {
             "sha256": "fa86c1d7157d661d0d36a681fa70a6c786a2799b6f5e0261a3a63291578cec58"
@@ -75,7 +75,7 @@
             "sha256": "48644a2a3002ac110e6d1804dfab0900aee9e6e67d5202e34df6b7679369a676"
         },
         "app/help_viewer_documents.py": {
-            "sha256": "9082a1c0f88f785cae95ff9e1369a51a26435ce3ef809837c85a4dd65eeea352"
+            "sha256": "b17ab1b569dfeb524181faaf63c88dac8d44a6c7cd28cb8f1f431858e4ffd263"
         },
         "app/host_ui_adapter.py": {
             "sha256": "d093d2daae667e6a20f601917dae3e0f4628e6280629f20b6ac23bb872847b0e"
@@ -123,7 +123,7 @@
             "sha256": "2bf4135b6748628a1e07cf6e97ffcbe782120d6fca99a4d67aa15fd0ceb5bab4"
         },
         "app/persistence.py": {
-            "sha256": "bd061f9468bc36593091ecbb366821e51a37b64558a32fbf72d741b2c0d99fc5"
+            "sha256": "1ca8f924ecc68b0e077b36e0025268f03b1806246beba3863939e5d9a67b88c8"
         },
         "app/production_log.py": {
             "sha256": "3126ca9020901d2f1d5d7a66422fb44057c332ecce0b58e86ab21b9bd9e4459b"
@@ -144,7 +144,7 @@
             "sha256": "e0edbd046d1a178e82ef1b4e26d4c582b213e2e4dede20496217d531886481ef"
         },
         "app/security.py": {
-            "sha256": "a140a84470c2d3ca5a6a8fa687be72791c06db4713b1df62e77c560e2918446c"
+            "sha256": "0e21af7a6d23e5c41e3bc2ff6f2674e4362228a862c640ce26d5f0c86bfb30ea"
         },
         "app/security_admin.py": {
             "sha256": "37e5f866af897819e62d834c831871212023b59cafd9b2b42a4fea0305011b9d"
@@ -201,7 +201,7 @@
             "sha256": "6f016a621f81951debf013feca5424f3d9e8ab3a1d1fd520b085d0025c94f775"
         },
         "app/views/rate_manager_qt_view.py": {
-            "sha256": "97be81cfd4f933696a470652fbeab292e39ce5afe7c5cdadcec2ecaf62cc31a0"
+            "sha256": "57624c6a8bba935ec61b353224b7d9efee5dedeb836e17242cc99e1c06d55545"
         },
         "app/views/recovery_viewer_qt_view.py": {
             "sha256": "d3e4d23ca29af013381ca72c63b4972482842164d999ee8c5e61cf03a6e6dba3"
@@ -276,5 +276,5 @@
             "sha256": "18e536b0e6f84fc080981cdc5a43072ad809360d3e0d5c648644aebbe22b4e78"
         }
     },
-    "signature": "80a5d4e2bd30f0f194ba435826e8c376ad10ded811520f1cc478c67435a8f2a8bf017fa232aee11c27d5d0d92bfc2414bee0222fa0e8b44de63396396a7b730c"
+    "signature": "6aad11c1d73a775daaf3fae6dc3712fc760a10e00d38b97546fade42197bd138a87b53af2b84c848dcfd25d1f52bf4a852bb0997e8665198a6b49a3b8172c604"
 }

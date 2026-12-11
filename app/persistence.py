@@ -260,10 +260,14 @@ def _should_create_versioned_backup(target_path, backup_dir, policy):
         latest_mtime = _LAST_BACKUP_MTIME_CACHE.get(cache_key)
 
         if latest_mtime is None and backup_dir and os.path.isdir(backup_dir):
+            stem, extension = os.path.splitext(os.path.basename(target_path))
+            prefix = f"{stem}_"
             newest_mtime = None
             with os.scandir(backup_dir) as entries:
                 for entry in entries:
                     if not entry.is_file():
+                        continue
+                    if not (entry.name.startswith(prefix) and entry.name.endswith(extension)):
                         continue
                     try:
                         modified_at = entry.stat().st_mtime
@@ -330,12 +334,14 @@ def write_json_with_backup(target_path, payload, backup_dir=None, keep_count=10,
     if os.path.exists(target_path) and allow_backup_copy:
         adjacent_backup_path = f"{target_path}.bak"
         _copy_backup_with_fallback(target_path, adjacent_backup_path, "write_json_with_backup")
+        now_ts = datetime.now().timestamp()
+        _LAST_BACKUP_MTIME_CACHE[("", target_path)] = now_ts
 
         if backup_dir:
             backup_dir = ensure_directory(os.path.abspath(backup_dir))
             versioned_backup_path = _build_versioned_backup_path(target_path, backup_dir)
             _copy_backup_with_fallback(target_path, versioned_backup_path, "write_json_with_backup")
-            _LAST_BACKUP_MTIME_CACHE[(backup_dir, target_path)] = datetime.now().timestamp()
+            _LAST_BACKUP_MTIME_CACHE[(backup_dir, target_path)] = now_ts
             _prune_versioned_backups(target_path, backup_dir, effective_keep_count)
 
     fd, temp_path = tempfile.mkstemp(prefix="martin_", suffix=".json.tmp", dir=target_dir)
@@ -375,11 +381,14 @@ def write_text_with_backup(target_path, text, backup_dir=None, keep_count=10, en
     if os.path.exists(target_path) and allow_backup_copy:
         adjacent_backup_path = f"{target_path}.bak"
         _copy_backup_with_fallback(target_path, adjacent_backup_path, "write_text_with_backup")
+        now_ts = datetime.now().timestamp()
+        _LAST_BACKUP_MTIME_CACHE[("", target_path)] = now_ts
 
         if backup_dir:
             backup_dir = ensure_directory(os.path.abspath(backup_dir))
             versioned_backup_path = _build_versioned_backup_path(target_path, backup_dir)
             _copy_backup_with_fallback(target_path, versioned_backup_path, "write_text_with_backup")
+            _LAST_BACKUP_MTIME_CACHE[(backup_dir, target_path)] = now_ts
             _prune_versioned_backups(target_path, backup_dir, effective_keep_count)
 
     suffix = os.path.splitext(target_path)[1] or ".tmp"

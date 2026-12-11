@@ -238,8 +238,18 @@ class Gatekeeper:
             "non_secure_bypass_modules": [],
             "role_default_rights": {},
         }
-        if not os.path.exists(self._security_settings_path):
+        abs_path = os.path.abspath(self._security_settings_path)
+        try:
+            st = os.stat(abs_path)
+            stat_sig = (abs_path, st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._security_settings_cache = None
             return settings
+
+        cached = getattr(self, "_security_settings_cache", None)
+        if cached is not None and cached[0] == stat_sig:
+            from copy import deepcopy
+            return deepcopy(cached[1])
         try:
             payload, _ = load_encrypted_json_file(
                 self._security_settings_path,
@@ -268,9 +278,13 @@ class Gatekeeper:
                     settings["role_default_rights"] = normalized_defaults
         except Exception as exc:
             log_exception("gatekeeper._load_security_settings", exc)
+            return settings
+        self._security_settings_cache = (stat_sig, dict(settings))
         return settings
 
     def _save_security_settings(self, settings):
+        self._security_settings_cache = None
+        self._non_secure_vault_ensured_path = None
         self._ensure_security_settings_directory()
         raw_bypass_modules = settings.get("non_secure_bypass_modules", [])
         normalized_bypass_modules = []
@@ -803,8 +817,11 @@ class Gatekeeper:
     def is_non_secure_mode_enabled(self):
         enabled = bool(self._load_security_settings().get("non_secure_mode", False))
         if enabled:
-            self._ensure_non_secure_general_vault()
-            self._ensure_non_secure_general_session()
+            abs_settings_path = os.path.abspath(self._security_settings_path)
+            if self._session is None or getattr(self, "_non_secure_vault_ensured_path", None) != abs_settings_path:
+                self._ensure_non_secure_general_vault()
+                self._ensure_non_secure_general_session()
+                self._non_secure_vault_ensured_path = abs_settings_path
         return enabled
 
     def _ensure_non_secure_general_vault(self):

@@ -1616,6 +1616,7 @@ class Dispatcher:
 
     def _resolve_active_form_info(self, source_instance=None, active_form_info=None, form_id=None):
         resolved = dict(active_form_info) if isinstance(active_form_info, dict) else {}
+        explicitly_empty = False
 
         if not resolved:
             for candidate in (source_instance, getattr(source_instance, "model", None)):
@@ -1629,6 +1630,9 @@ class Dispatcher:
                 except Exception as exc:
                     log_exception("dispatcher.resolve_active_form_info", exc)
                     continue
+                if candidate_info is None:
+                    explicitly_empty = True
+                    break
                 if isinstance(candidate_info, dict):
                     resolved = dict(candidate_info)
                     break
@@ -1640,6 +1644,10 @@ class Dispatcher:
         if resolved:
             self.active_form_info = resolved
             return dict(self.active_form_info)
+
+        if explicitly_empty:
+            self.active_form_info = {}
+            return {}
 
         cached = self.active_form_info
         if isinstance(cached, dict) and cached:

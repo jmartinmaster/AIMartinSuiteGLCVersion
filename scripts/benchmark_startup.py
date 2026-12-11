@@ -98,24 +98,68 @@ print(f"{{(time.perf_counter() - t0) * 1000.0:.2f}}")
     return {"cold_shell_and_form_loader_ms": round(elapsed_ms, 2)}
 
 
+def benchmark_theme_cache(iterations: int = 500) -> dict:
+    sys.path.insert(0, str(REPO_ROOT))
+    from app.theme_manager import get_qt_stylesheet, get_theme_tokens
+
+    # Prime cache
+    _ = get_theme_tokens("martin_modern_light")
+    _ = get_qt_stylesheet("martin_modern_light")
+
+    t0 = time.perf_counter()
+    for _ in range(iterations):
+        _ = get_theme_tokens("martin_modern_light")
+        _ = get_qt_stylesheet("martin_modern_light")
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return {"total_ms": round(elapsed_ms, 2), "per_call_ms": round(elapsed_ms / iterations, 4), "iterations": iterations}
+
+
+DEFAULT_REGRESSION_GATES_MS = {
+    "cold_launcher_import_ms": 40.0,
+    "module_registry_200x_ms": 15.0,
+    "theme_cache_500x_ms": 15.0,
+    "shell_and_form_loader_ms": 500.0,
+}
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Run startup performance benchmarks.")
+    parser = argparse.ArgumentParser(description="Run startup performance benchmarks and optional regression gate (#88).")
     parser.add_argument("--runs", type=int, default=3, help="Number of cold import runs (default: 3).")
     parser.add_argument("--json", action="store_true", help="Output JSON only.")
+    parser.add_argument("--gate", action="store_true", help="Exit non-zero if any regression threshold is exceeded.")
     args = parser.parse_args()
 
     results = {
         "cold_launcher_import": benchmark_cold_launcher_import(runs=args.runs),
         "module_registry_200x": benchmark_module_registry_loads(iterations=200),
+        "theme_cache_500x": benchmark_theme_cache(iterations=500),
         "shell_and_form_loader": benchmark_warm_shell_and_form_loader(),
     }
+    failures = []
+    if results["cold_launcher_import"]["median_ms"] > DEFAULT_REGRESSION_GATES_MS["cold_launcher_import_ms"]:
+        failures.append(f"cold_launcher_import {results['cold_launcher_import']['median_ms']} ms > {DEFAULT_REGRESSION_GATES_MS['cold_launcher_import_ms']} ms")
+    if results["module_registry_200x"]["total_ms"] > DEFAULT_REGRESSION_GATES_MS["module_registry_200x_ms"]:
+        failures.append(f"module_registry_200x {results['module_registry_200x']['total_ms']} ms > {DEFAULT_REGRESSION_GATES_MS['module_registry_200x_ms']} ms")
+    if results["theme_cache_500x"]["total_ms"] > DEFAULT_REGRESSION_GATES_MS["theme_cache_500x_ms"]:
+        failures.append(f"theme_cache_500x {results['theme_cache_500x']['total_ms']} ms > {DEFAULT_REGRESSION_GATES_MS['theme_cache_500x_ms']} ms")
+    if results["shell_and_form_loader"]["cold_shell_and_form_loader_ms"] > DEFAULT_REGRESSION_GATES_MS["shell_and_form_loader_ms"]:
+        failures.append(f"shell_and_form_loader {results['shell_and_form_loader']['cold_shell_and_form_loader_ms']} ms > {DEFAULT_REGRESSION_GATES_MS['shell_and_form_loader_ms']} ms")
+
+    results["gate_passed"] = not failures
+    results["gate_failures"] = failures
+
     if args.json:
         print(json.dumps(results, indent=2))
     else:
         print("=== Startup Performance Benchmark ===")
         print(f"  Cold launcher import (median {args.runs}x): {results['cold_launcher_import']['median_ms']} ms  {results['cold_launcher_import']['samples_ms']}")
         print(f"  ModuleRegistry x200:                 {results['module_registry_200x']['total_ms']} ms  ({results['module_registry_200x']['per_call_ms']} ms/call)")
+        print(f"  Theme tokens + QSS cache x500:       {results['theme_cache_500x']['total_ms']} ms  ({results['theme_cache_500x']['per_call_ms']} ms/call)")
         print(f"  Full Shell + Form Loader startup:    {results['shell_and_form_loader']['cold_shell_and_form_loader_ms']} ms")
+        print(f"  Regression Gate:                     {'PASS' if results['gate_passed'] else 'FAIL: ' + '; '.join(failures)}")
+
+    if args.gate and failures:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

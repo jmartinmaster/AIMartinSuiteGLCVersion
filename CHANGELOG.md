@@ -4,7 +4,16 @@ This changelog tracks the main branch release line for Production Logging Center
 
 Version headings below are aligned to the current `2.x` release line used by Dispatcher Core. Earlier work has been grouped into practical release milestones so the shipped feature history is easier to follow without rewriting older module version markers.
 
-## [2.6.0 - In Progress] - 2026-12-11
+## [2.6.0] - 2026-12-11
+
+### Performance (Wave 5 — Regression Gate, Cache Tests & Release Alignment)
+
+- **Startup Performance Regression Gate (`#88`)**:
+  - Added `--gate` mode and default latency thresholds (`cold_launcher_import_ms`, `module_registry_200x_ms`, `theme_cache_500x_ms`, `shell_and_form_loader_ms`) to `scripts/benchmark_startup.py` so CI and pre-release checks fail fast on startup regressions.
+- **Automated Performance Cache & Invalidation Tests**:
+  - Added `tests/test_performance_gates.py` covering cache reuse and invalidation across `ModuleRegistry`, `theme_manager`, `FormDefinitionRegistry`, `help_viewer_documents`, and no-op write skipping in `RateManagerModel`.
+- **Version Alignment**:
+  - Bumped Dispatcher Core version in `launcher.py` to `2.6.0`.
 
 ### Performance (Wave 1 — Startup & Module Registry)
 
@@ -32,6 +41,14 @@ Version headings below are aligned to the current `2.x` release line used by Dis
 - **Backup Scan & No-Op Write Elimination (`#29`, `#33`, `#62`, `#71`)**:
   - Cached latest backup mtime per backup directory and switched to `os.scandir()` in `app/persistence.py` to eliminate repeated directory scans in `write_json_with_backup()`.
   - Added diff-based snapshot comparison in `RateManagerModel.save_data()` to skip no-op writes when dataset contents are unchanged.
+
+### Performance (Wave 4 — Hot-Path Module Speedups)
+
+- **Security / Gatekeeper Caching (`#90`, `#91`)**:
+  - Cached decrypted `security_settings.json` by `(path, mtime_ns, size)` and short-circuited repeated non-secure vault checks in `Gatekeeper.is_non_secure_mode_enabled()` (eliminating redundant Fernet decrypts and vault scans on every permission check).
+- **Help Viewer & Bulk Table Population (`#70`, `#77`, `#94`)**:
+  - Cached `read_help_document()` output by `(path, mtime_ns, size)` in `app/help_viewer_documents.py`.
+  - Wrapped `RateManagerQtView.refresh_table()` in `setUpdatesEnabled(False/True)` for single-pass bulk table rendering.
 
 ## [2.5.9] - 2026-12-11
 

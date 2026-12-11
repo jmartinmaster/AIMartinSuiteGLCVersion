@@ -18,8 +18,8 @@ The app defaults to **non-secure mode ON**, which means **full app access is ava
 
 Use these modules day to day:
 
-- **Form Loader / Production Log**: shift entry, downtime balancing, export/import.
-- **Rate Manager**: production standards.
+- **Form Loader / Production Log**: shift entry, packaged starter form bundles, downtime balancing, export/import.
+- **Global Registry Editor (Rate Manager)**: part number rates, downtime codes, and custom global lookup tables.
 - **Recovery Viewer**: restore drafts and backups.
 - **Help Viewer**: in-app help docs.
 
@@ -49,8 +49,8 @@ Use **Settings Manager > Developer Admin** and **Update Manager** for:
 
 | Module | Purpose |
 |---|---|
-| Production Log | Production entry, shift timing, exports, draft recovery |
-| Rate Manager | Mold/rate standards |
+| Form Loader / Production Log | Multi-form shift entry (packaged starter bundles), shift timing, exports, draft recovery |
+| Global Registry Editor (Rate Manager) | Part number rates, downtime codes, and custom global lookup tables |
 | Layout Manager | Layout configuration editor (dedicated runtime window) |
 | Settings Manager | Runtime settings, security admin, developer admin |
 | Update Manager | Stable updates, payload checks, rollback actions |
@@ -152,15 +152,16 @@ If the automatic WSL bootstrap cannot continue, `build.py` will stop with a mess
 
 Key runtime areas include:
 
+- `data/forms/` - self-contained form bundles (`form.json`, `calculations.json`, `shift_config.json`, `lookups.json`, `template.xlsx`), including packaged starter forms.
 - `data/backups/` - rotated backup history.
 - `data/pending/` - active drafts and history snapshots.
 - `data/security/` - security settings and encrypted vault storage.
 
 ## Update and versioning notes
 
-- Stable release tracking is based on the Dispatcher version in `launcher.py`.
-- Update Manager supports stable artifacts plus controlled payload restore/update operations.
-- Checksum and rollback verification are enforced in current 2.5.2 update flows.
+- Stable release tracking is based on the Dispatcher version in `launcher.py` (currently `2.6.0`).
+- Update Manager supports stable and dev release channels (`manifest.json` / `manifest_dev.json`) plus controlled payload restore/update operations.
+- Ed25519-signed manifest verification, checksum validation, and rollback verification are enforced in current update flows.
 
 ## Documentation map
 

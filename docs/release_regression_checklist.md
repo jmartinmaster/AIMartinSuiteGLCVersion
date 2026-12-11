@@ -1,16 +1,23 @@
 # Release Regression Checklist
 
-Use this checklist before packaging or publishing the current Dispatcher Core release or the next release cut from the same MVC baseline.
+Use this checklist before packaging or publishing Dispatcher Core `2.6.0` (or the next release cut from the same MVC baseline).
 
 ## Source Gate
 
 - Run `py_compile` or equivalent syntax validation on touched Python files.
+- Run the startup performance regression gate (`python scripts/benchmark_startup.py --gate`) and confirm all latency thresholds pass.
 - Smoke-test startup from source mode with `python main.py`.
 - Smoke-test focused source launch with `python launcher.py --module about`.
-- Confirm the app window title reports the expected Dispatcher Core version.
+- Confirm the app window title reports Dispatcher Core `2.6.0`.
 - Confirm About loads cleanly and no baseline navigation path raises a module load error banner.
 - Confirm the first round of module switches stays responsive after the background preload cycle completes.
 - Touch a managed source file, reopen the affected module, and confirm the page rebuilds instead of reusing stale UI state.
+
+## Starter Forms & Global Registry Gate
+
+- Confirm all 3 packaged starter form bundles (`temp_form_title`, `shift_activity_log`, `inspection_checklist`) load cleanly in Form Loader and hide unused production-only controls on non-production forms.
+- Confirm hiding/deleting all forms presents the 0-form empty state and **Restore Default Forms** restores the packaged starter bundles cleanly.
+- Confirm **Global Registry Editor** switches cleanly across **Part Number Rates**, **Downtime Codes**, and user-created **Custom Global Tables** (`data/config/lookups/*.json`) with add/edit/delete and search/filter persisting across reload.
 
 ## Security And Admin Gate
 

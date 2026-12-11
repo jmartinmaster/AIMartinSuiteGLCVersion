@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import hashlib
+import json
 import os
 import threading
 from datetime import datetime
@@ -191,9 +192,9 @@ class AppModel:
         elif not approved:
             reason = "External override integrity is recorded, but developer approval is still required for loading."
         else:
-            strict_protected_policy = bool(self.settings.get("strict_protected_override_policy", True))
-            require_dual = bool(self.settings.get("require_dual_override_approval", False))
-            ttl_days = int(self.settings.get("override_ttl_days", 0))
+            strict_protected_policy = bool(self.runtime_settings.get("strict_protected_override_policy", True))
+            require_dual = bool(self.runtime_settings.get("require_dual_override_approval", False))
+            ttl_days = int(self.runtime_settings.get("override_ttl_days", 0))
             if strict_protected_policy and module_key in PROTECTED_OVERRIDE_MODULES:
                 require_dual = True
                 ttl_days = max(1, ttl_days)

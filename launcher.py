@@ -22,7 +22,7 @@ import signal
 import sys
 
 __module_name__ = "Dispatcher Core"
-__version__ = "2.5.9"
+__version__ = "2.6.0"
 LAYOUT_MANAGER_QT_SESSION_ENV = "AIMARTIN_LAYOUT_MANAGER_QT_SESSION"
 
 

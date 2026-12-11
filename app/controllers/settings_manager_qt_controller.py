@@ -1005,7 +1005,7 @@ class SettingsManagerQtController:
             return
         
         # Approve hashes
-        self.dispatcher.model.approve_override_hashes(module_key, hashes)
+        self.dispatcher.model.approve_override_hashes(module_key, hashes, approver=approver)
         
         # Log security event
         from app.security_audit import log_security_event

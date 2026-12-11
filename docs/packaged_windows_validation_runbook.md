@@ -5,27 +5,34 @@ Use this runbook on a Windows packaging machine after building the next EXE rele
 ## Preparation
 
 1. Open a Windows machine with the project checkout and its packaging dependencies installed.
-2. From the project root, build the EXE with `python build.py`.
-3. Confirm a versioned EXE for Dispatcher Core `2.4.7` appears in `dist/` and that older EXEs, if any, were archived to `dist/Old_exe`.
-4. Close any previously running copy of the application before starting validation.
+2. Run `python scripts/benchmark_startup.py --gate` from the project root and confirm the startup regression gate reports `PASS`.
+3. From the project root, build the EXE with `python build.py`.
+4. Confirm a versioned EXE for Dispatcher Core `2.6.0` appears in `dist/` and that older EXEs, if any, were archived to `dist/Old_exe`.
+5. Close any previously running copy of the application before starting validation.
 
 ## Baseline Startup
 
 1. Launch the newly built EXE from `dist/`.
 2. Confirm the splash screen appears and the app opens without an error dialog.
-3. Confirm the window title reports Dispatcher Core `2.4.7`.
+3. Confirm the window title reports Dispatcher Core `2.6.0`.
 4. Confirm Form Loader opens by default.
 5. Confirm the footer update banner is hidden while no update job is active.
 
 ## Form Loader Validation
 
 1. Confirm `Refresh View`, `Resume Latest`, `Pending Drafts`, and `Delete Current Draft` are visible and responsive.
-2. Create a small draft, save it, delete a production row, reload the draft, and confirm the deletion persisted.
-3. Add downtime rows, change the Balance Mix control, run Balance Downtime, and confirm the ghost-time display and summary charts update correctly.
-4. Export a workbook and confirm `Open Last Export` plus `Print Last Export` enable only after the export succeeds.
-5. Confirm the module does not show the earlier blank region above `Draft Status` in the shared shell.
-6. Confirm each repeating section starts with one open row and does not auto-grow before user entry.
-7. Confirm the production table does not show an unintended duplicate `Time` column on blank startup rows.
+2. Confirm the packaged starter form bundles (`temp_form_title`, `shift_activity_log`, `inspection_checklist`) appear in the form selector and switch cleanly, with non-production forms hiding unused production-only metrics/controls.
+3. Create a small draft, save it, delete a production row, reload the draft, and confirm the deletion persisted.
+4. Add downtime rows, change the Balance Mix control, run Balance Downtime, and confirm the ghost-time display and summary charts update correctly.
+5. Export a workbook and confirm `Open Last Export` plus `Print Last Export` enable only after the export succeeds.
+6. Confirm the module does not show the earlier blank region above `Draft Status` in the shared shell.
+7. Confirm each repeating section starts with one open row and does not auto-grow before user entry.
+8. Confirm the production table does not show an unintended duplicate `Time` column on blank startup rows.
+
+## Global Registry Editor Validation
+
+1. Open **Global Registry Editor** (Rate Manager) from the sidebar.
+2. Switch between **Part Number Rates**, **Downtime Codes**, and a newly created **Custom Global Table**, confirming entries load, filter, save, and persist across module reload.
 
 ## Security And Admin Validation
 

@@ -67,9 +67,24 @@ def get_document_meta_label(doc_path, group_name=None):
     return "Bundled guide"
 
 
+_HELP_DOC_CACHE = {}
+
+
 def read_help_document(relative_path):
     candidate = local_or_resource_path(relative_path)
     if os.path.exists(candidate):
-        with open(candidate, "r", encoding="utf-8") as handle:
-            return handle.read()
+        abs_path = os.path.abspath(candidate)
+        try:
+            st = os.stat(abs_path)
+            stat_sig = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stat_sig = None
+        cached = _HELP_DOC_CACHE.get(abs_path)
+        if stat_sig is not None and cached is not None and cached[0] == stat_sig:
+            return cached[1]
+        with open(abs_path, "r", encoding="utf-8") as handle:
+            content = handle.read()
+        if stat_sig is not None:
+            _HELP_DOC_CACHE[abs_path] = (stat_sig, content)
+        return content
     return f"Missing help document: {relative_path}"
