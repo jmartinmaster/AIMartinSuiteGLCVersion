@@ -59,7 +59,6 @@ dist/*
 dist/variants/*
 !dist/variants/public/
 !dist/variants/public/**
-dist/variants/public/**/*.deb
 dist/variants/public/data/
 /The_Librarian
 

@@ -46,6 +46,9 @@ Version headings below are aligned to the current `2.x` release line used by Dis
   - Updated `UpdateManagerModel.verify_remote_manifest()` to fetch `manifest_dev.json` first when on the `dev` release channel (falling back to `manifest.json`).
   - Updated Settings Manager's **Resolved Update Branch** display to show the full branch URL (`.../tree/Development` or `.../tree/main`) immediately when switching release channels.
   - Bumped Dispatcher Core version in `launcher.py` to `2.5.8`.
+- **Ubuntu `.deb` Size Optimization**:
+  - Preserved PyInstaller shared-library symlinks (`symlinks=True`) in `ubuntu_deb_packager.py` (eliminating ~75 MB of duplicate Qt6/ICU/Pillow libraries) and enabled `dpkg-deb -Zxz -z9` compression.
+  - Excluded unused dev/MCP/test packages (`project_librarian`, `mcp`, `pydantic`, `pydantic_core`, `anyio`, `yaml`, `pytest`, `PyQt6.QtDBus`) in `build.py` and un-ignored `dist/variants/public/**/*.deb` in `.gitignore`.
 - **Eliminated Implicit Legacy Default Injections (Phase 2)**:
   - Removed automatic fallback injection of `DEFAULT_PRODUCTION_ROW_FIELDS`, `DEFAULT_DOWNTIME_ROW_FIELDS`, and `DEFAULT_SECTIONS` in `app/data_handler_service.py`, `app/models/production_log_model.py`, and `app/models/layout_manager_model.py` so forms load strictly what their JSON schema declares.
 - **Test Isolation Fix**:
