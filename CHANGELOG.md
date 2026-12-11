@@ -4,6 +4,35 @@ This changelog tracks the main branch release line for Production Logging Center
 
 Version headings below are aligned to the current `2.x` release line used by Dispatcher Core. Earlier work has been grouped into practical release milestones so the shipped feature history is easier to follow without rewriting older module version markers.
 
+## [2.6.0 - In Progress] - 2026-12-11
+
+### Performance (Wave 1 — Startup & Module Registry)
+
+- **Automated Startup Benchmark (`#49`, `#87`)**:
+  - Added `scripts/benchmark_startup.py` measuring cold launcher import, `ModuleRegistry` load throughput, and full PyQt6 Host Shell + Form Loader startup latency.
+- **Lazy Launcher Imports & GC Import Guard (`#50`, `#96`)**:
+  - Deferred heavy runtime imports (`Dispatcher`, `ExternalDataRegistry`, `theme_manager`, `app_platform`, `PyQt6`) out of `launcher.py` top-level scope and added `_gc_import_guard()` around bootstrap imports, cutting cold `launcher` import time from **89.9 ms → 7.25 ms** (**-91.9%**).
+- **Module Registry Caching & Precomputed Indexes (`#51`, `#86`)**:
+  - Added a process-wide `(path, mtime_ns, size)` cache and precomputed filter/group indexes in `app/module_registry.py`, cutting 200× registry loads from **17.94 ms → 2.26 ms** (**-87.4%**) and full Shell + Form Loader startup from **289.83 ms → 230.65 ms** (**-20.4%**).
+
+### Performance (Wave 2 — Theme, Stylesheet & Qt Repaint Hygiene)
+
+- **Memoized Theme Tokens, Stylesheets & Palettes (`#54`, `#55`, `#56`, `#92`, `#93`, `#97`)**:
+  - Cached `get_theme_tokens()`, `get_qt_stylesheet()`, and `get_qt_palette()` in `app/theme_manager.py`.
+  - Tracked applied theme state on `QApplication` and `PyQt6HostShellView` (`#53`) to skip redundant full-window stylesheet/palette re-applications during startup and navigation.
+- **Batched Viewport Swaps & Reduced Repaint Churn (`#57`, `#58`, `#59`)**:
+  - Wrapped `mount_viewport_widget()` in `setUpdatesEnabled(False/True)` for single-pass repaints on module swaps.
+  - Skipped redundant `unpolish`/`polish`/`update` calls on unchanged sidebar nav buttons and unchanged update status banners, bringing full Shell + Form Loader startup down to **193.88 ms** (**-33.1%** vs. baseline).
+
+### Performance (Wave 3 — Caching, Persistence & I/O)
+
+- **Path Resolution & Form Registry Caching (`#30`, `#31`, `#60`)**:
+  - Cached legacy external path migration checks in `app/utils/__init__.py` by `(external_base_path, relative_path)`.
+  - Added stat-keyed process caches for `FormDefinitionRegistry.get_registry()` and `get_active_form()` JSON validation in `app/form_definition_registry.py`.
+- **Backup Scan & No-Op Write Elimination (`#29`, `#33`, `#62`, `#71`)**:
+  - Cached latest backup mtime per backup directory and switched to `os.scandir()` in `app/persistence.py` to eliminate repeated directory scans in `write_json_with_backup()`.
+  - Added diff-based snapshot comparison in `RateManagerModel.save_data()` to skip no-op writes when dataset contents are unchanged.
+
 ## [2.5.8] - 2026-12-11
 
 ### Added

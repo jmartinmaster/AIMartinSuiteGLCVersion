@@ -14,37 +14,38 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import argparse
+from contextlib import contextmanager
+import gc
 import json
 import os
 import signal
 import sys
 
-try:
-    from PyQt6.QtCore import Qt
-    from PyQt6.QtWidgets import QApplication
-
-    PYQT6_LAUNCHER_SUPPORT = True
-except ImportError:
-    QApplication = None
-    Qt = None
-    PYQT6_LAUNCHER_SUPPORT = False
-
-from app.app_logging import log_exception
-from app.external_data_registry import ExternalDataRegistry
-from app.module_registry import get_launcher_module_names
-from app.theme_manager import (
-    DEFAULT_THEME,
-    get_qt_palette,
-    get_qt_stylesheet,
-    normalize_theme,
-)
-from app.utils import resource_path
-from app.controllers.app_controller import Dispatcher
-from app.app_platform import SPLASH_LOGO_RELATIVE_PATH, apply_app_icon, apply_windows_app_id
-
 __module_name__ = "Dispatcher Core"
 __version__ = "2.5.8"
 LAYOUT_MANAGER_QT_SESSION_ENV = "AIMARTIN_LAYOUT_MANAGER_QT_SESSION"
+
+
+@contextmanager
+def _gc_import_guard():
+    """Temporarily pause cyclic GC during heavy module import / shell bootstrap (#96)."""
+    was_enabled = gc.isenabled()
+    if was_enabled:
+        gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
+
+
+def _import_qt_core():
+    try:
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtWidgets import QApplication
+        return Qt, QApplication, True
+    except ImportError:
+        return None, None, False
 
 
 class _SigintCoordinator:
@@ -93,6 +94,7 @@ class _SigintCoordinator:
                 try:
                     self.dispatcher.shutdown()
                 except Exception as exc:
+                    from app.app_logging import log_exception
                     log_exception("launcher.sigint_shutdown", exc)
                     os._exit(130)
             else:
@@ -101,8 +103,11 @@ class _SigintCoordinator:
 
 
 def create_qt_application(theme_name=None, theme_tokens=None):
-    if not PYQT6_LAUNCHER_SUPPORT:
+    Qt, QApplication, pyqt6_ok = _import_qt_core()
+    if not pyqt6_ok:
         raise RuntimeError("PyQt6 is not installed in the active Python environment.")
+
+    from app.theme_manager import DEFAULT_THEME, get_qt_palette, get_qt_stylesheet, normalize_theme
 
     application = QApplication.instance()
     if application is None:
@@ -118,14 +123,24 @@ def create_qt_application(theme_name=None, theme_tokens=None):
             pass
         application = QApplication([sys.argv[0]])
 
-    application.setStyleSheet(get_qt_stylesheet(theme_name=theme_name, theme_tokens=theme_tokens))
-    application.setPalette(get_qt_palette(theme_name=theme_name, theme_tokens=theme_tokens))
+    target_theme = normalize_theme(theme_name or DEFAULT_THEME) if theme_tokens is None else None
+    if target_theme is None or getattr(application, "_martin_applied_theme_name", None) != target_theme:
+        application.setStyleSheet(get_qt_stylesheet(theme_name=theme_name, theme_tokens=theme_tokens))
+        application.setPalette(get_qt_palette(theme_name=theme_name, theme_tokens=theme_tokens))
+        application._martin_applied_theme_name = target_theme
     return application
 
 
-
-
 def run_application(main_module=None, initial_module_name=None):
+    with _gc_import_guard():
+        from app.app_logging import log_exception
+        from app.app_platform import SPLASH_LOGO_RELATIVE_PATH, apply_app_icon, apply_windows_app_id
+        from app.controllers.app_controller import Dispatcher
+        from app.external_data_registry import ExternalDataRegistry
+        from app.theme_manager import DEFAULT_THEME, normalize_theme
+        from app.utils import resource_path
+
+    _, _, pyqt6_ok = _import_qt_core()
     if os.environ.get("AIMARTIN_START_LIBRARIAN") == "1":
         import threading
         from pathlib import Path
@@ -177,7 +192,7 @@ def run_application(main_module=None, initial_module_name=None):
     if ui_shell_backend not in {"pyqt6"}:
         ui_shell_backend = "pyqt6"
 
-    if not PYQT6_LAUNCHER_SUPPORT:
+    if not pyqt6_ok:
         raise RuntimeError(
             "PyQt6 is not installed in the active Python environment. The Tk fallback was removed in Phase 9."
         )
@@ -277,6 +292,8 @@ def run_special_mode_from_environment():
 
 
 def build_argument_parser():
+    from app.module_registry import get_launcher_module_names
+
     launcher_module_names = get_launcher_module_names()
     parser = argparse.ArgumentParser(
         description="Launch Production Logging Center or open the shell focused on a specific module.",

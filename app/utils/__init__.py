@@ -20,7 +20,13 @@ import sys
 from app.app_identity import DEB_PACKAGE_NAME
 
 __module_name__ = "Path Helpers"
-__version__ = "1.1.5"
+__version__ = "1.2.0"
+
+_MIGRATED_EXTERNAL_PATH_CACHE = set()
+
+
+def clear_path_resolution_cache():
+    _MIGRATED_EXTERNAL_PATH_CACHE.clear()
 
 DATA_ROOT_RELATIVE_PATH = "data"
 _LEGACY_EXTERNAL_ROOT_FILES = {
@@ -102,8 +108,14 @@ def _migrate_legacy_external_path(relative_path):
     if not _is_runtime_external_path(relative_path):
         return
 
-    target_path = os.path.abspath(os.path.join(external_base_path(), str(relative_path or "").strip()))
+    base_path = os.path.abspath(external_base_path())
+    cache_key = (base_path, str(relative_path or "").strip())
+    if cache_key in _MIGRATED_EXTERNAL_PATH_CACHE:
+        return
+
+    target_path = os.path.abspath(os.path.join(base_path, cache_key[1]))
     if os.path.exists(target_path):
+        _MIGRATED_EXTERNAL_PATH_CACHE.add(cache_key)
         return
 
     for legacy_path in legacy_external_path_candidates(relative_path):
@@ -117,6 +129,7 @@ def _migrate_legacy_external_path(relative_path):
             target_backup_path = f"{target_path}.bak"
             if os.path.exists(legacy_backup_path) and not os.path.exists(target_backup_path):
                 shutil.move(legacy_backup_path, target_backup_path)
+            _MIGRATED_EXTERNAL_PATH_CACHE.add(cache_key)
             return
         except OSError:
             continue

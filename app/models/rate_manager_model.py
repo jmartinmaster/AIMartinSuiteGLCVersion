@@ -57,7 +57,9 @@ class RateManagerModel:
         self.custom_lookups_dir = ensure_external_directory(os.path.join("data", "config", "lookups"))
         self.custom_lookups_backup_dir = ensure_external_directory(os.path.join("data", "backups", "lookups"))
         self.active_dataset_id = "rates"
+        self._last_saved_snapshots = {}
         self.rates = self.load_data()
+        self._last_saved_snapshots[self.active_dataset_id] = dict(self.rates)
         self.editing_part = None
 
     def normalize_dataset_id(self, name):
@@ -107,6 +109,7 @@ class RateManagerModel:
         self.active_dataset_id = normalized
         self.editing_part = None
         self.rates = self.load_data()
+        self._last_saved_snapshots[self.active_dataset_id] = dict(self.rates)
         return self.get_active_dataset_meta()
 
     def create_custom_dataset(self, name):
@@ -172,9 +175,14 @@ class RateManagerModel:
         return {}
 
     def save_data(self):
+        current_snapshot = dict(self.rates)
+        if self._last_saved_snapshots.get(self.active_dataset_id) == current_snapshot:
+            return {"skipped": True, "reason": "unchanged"}
+
         if self.active_dataset_id == "rates":
             backup_info = self.data_registry.save_json("rates", self.rates, keep_count=12)
             self.data_file = self.save_path
+            self._last_saved_snapshots[self.active_dataset_id] = current_snapshot
             try:
                 from app.models.production_log_model import ProductionLogModel
 
@@ -184,18 +192,21 @@ class RateManagerModel:
             return backup_info
 
         if self.active_dataset_id == "downtime_codes":
-            save_generic_options_source("downtime_codes", dict(self.rates))
+            save_generic_options_source("downtime_codes", current_snapshot)
             clear_downtime_code_cache()
+            self._last_saved_snapshots[self.active_dataset_id] = current_snapshot
             return {"dataset": "downtime_codes"}
 
         target_path = self._custom_dataset_path(self.active_dataset_id)
         os.makedirs(os.path.dirname(target_path), exist_ok=True)
-        return write_json_with_backup(
+        result = write_json_with_backup(
             target_path,
-            dict(self.rates),
+            current_snapshot,
             backup_dir=self.custom_lookups_backup_dir,
             keep_count=12,
         )
+        self._last_saved_snapshots[self.active_dataset_id] = current_snapshot
+        return result
 
     def get_filtered_rates(self, search_text):
         search = str(search_text or "").lower().strip()

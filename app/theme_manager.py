@@ -23,7 +23,26 @@ except ImportError:
     PYQT6_THEME_SUPPORT = False
 
 __module_name__ = "Theme Manager"
-__version__ = "1.4.5"
+__version__ = "1.5.0"
+
+_THEME_TOKENS_CACHE = {}
+_QT_STYLESHEET_CACHE = {}
+_QT_PALETTE_CACHE = {}
+
+
+def clear_theme_caches():
+    _THEME_TOKENS_CACHE.clear()
+    _QT_STYLESHEET_CACHE.clear()
+    _QT_PALETTE_CACHE.clear()
+
+
+def _theme_cache_key(theme_name, theme_tokens):
+    normalized = normalize_theme(theme_name) if theme_name else None
+    if theme_tokens is None:
+        return ("named", normalized or DEFAULT_THEME)
+    if isinstance(theme_tokens, dict):
+        return ("tokens", normalized or DEFAULT_THEME, tuple(sorted((str(k), str(v)) for k, v in theme_tokens.items())))
+    return ("named", normalized or DEFAULT_THEME)
 
 DEFAULT_THEME = "martin_modern_light"
 
@@ -308,6 +327,10 @@ def _require_qt_theme_support():
 
 def get_qt_palette(theme_name=None, root=None, theme_tokens=None):
     _require_qt_theme_support()
+    cache_key = _theme_cache_key(theme_name, theme_tokens) if root is None else None
+    if cache_key is not None and cache_key in _QT_PALETTE_CACHE:
+        return QPalette(_QT_PALETTE_CACHE[cache_key])
+
     tokens = dict(theme_tokens or get_theme_tokens(theme_name=theme_name, root=root))
 
     palette = QPalette()
@@ -357,10 +380,16 @@ def get_qt_palette(theme_name=None, root=None, theme_tokens=None):
     for role, color in disabled_colors.items():
         palette.setColor(QPalette.ColorGroup.Disabled, role, color)
 
+    if cache_key is not None:
+        _QT_PALETTE_CACHE[cache_key] = QPalette(palette)
     return palette
 
 
 def get_qt_stylesheet(theme_name=None, root=None, theme_tokens=None):
+    cache_key = _theme_cache_key(theme_name, theme_tokens) if root is None else None
+    if cache_key is not None and cache_key in _QT_STYLESHEET_CACHE:
+        return _QT_STYLESHEET_CACHE[cache_key]
+
     tokens = dict(theme_tokens or get_theme_tokens(theme_name=theme_name, root=root))
     nav_font_family = _qt_stylesheet_font_family(tokens["nav_font"])
     nav_font_size = _qt_stylesheet_font_size(tokens["nav_font"])
@@ -375,7 +404,7 @@ def get_qt_stylesheet(theme_name=None, root=None, theme_tokens=None):
     accent_outline = _hex_to_rgba(tokens["accent"], 84)
     accent_soft_overlay = _hex_to_rgba(tokens["accent"], 24)
 
-    return "\n".join(
+    stylesheet = "\n".join(
         [
             "QMainWindow, QWidget {",
             f"    background-color: {tokens['content_bg']};",
@@ -608,6 +637,9 @@ def get_qt_stylesheet(theme_name=None, root=None, theme_tokens=None):
             "}",
         ]
     )
+    if cache_key is not None:
+        _QT_STYLESHEET_CACHE[cache_key] = stylesheet
+    return stylesheet
 
 
 def get_theme_tokens(theme_name=None, root=None):
@@ -622,7 +654,12 @@ def get_theme_tokens(theme_name=None, root=None):
     cached_tokens = getattr(root, "_martin_theme_tokens", None) if root is not None else None
     if cached_tokens and theme_name is None:
         return cached_tokens
-    return _build_theme_tokens(theme_name or DEFAULT_THEME)
+    normalized = normalize_theme(theme_name or DEFAULT_THEME)
+    cached = _THEME_TOKENS_CACHE.get(normalized)
+    if cached is None:
+        cached = _build_theme_tokens(normalized)
+        _THEME_TOKENS_CACHE[normalized] = cached
+    return dict(cached)
 
 
 def apply_readability_overrides(root, theme_name=None):

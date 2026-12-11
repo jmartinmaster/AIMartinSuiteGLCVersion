@@ -242,6 +242,9 @@ def _get_target_policy(target_key, policy):
     }
 
 
+_LAST_BACKUP_MTIME_CACHE = {}
+
+
 def _should_create_versioned_backup(target_path, backup_dir, policy):
     target_key = _resolve_backup_target(target_path, backup_dir)
     target_policy = _get_target_policy(target_key, policy)
@@ -253,26 +256,30 @@ def _should_create_versioned_backup(target_path, backup_dir, policy):
         return True, target_key, target_policy
 
     try:
-        latest_mtime = None
-        if backup_dir and os.path.isdir(backup_dir):
+        cache_key = (os.path.abspath(backup_dir) if backup_dir else "", os.path.abspath(target_path))
+        latest_mtime = _LAST_BACKUP_MTIME_CACHE.get(cache_key)
+
+        if latest_mtime is None and backup_dir and os.path.isdir(backup_dir):
             newest_mtime = None
-            for filename in os.listdir(backup_dir):
-                candidate_path = os.path.join(backup_dir, filename)
-                if not os.path.isfile(candidate_path):
-                    continue
-                try:
-                    modified_at = os.path.getmtime(candidate_path)
-                except OSError:
-                    continue
-                if newest_mtime is None or modified_at > newest_mtime:
-                    newest_mtime = modified_at
+            with os.scandir(backup_dir) as entries:
+                for entry in entries:
+                    if not entry.is_file():
+                        continue
+                    try:
+                        modified_at = entry.stat().st_mtime
+                    except OSError:
+                        continue
+                    if newest_mtime is None or modified_at > newest_mtime:
+                        newest_mtime = modified_at
             if newest_mtime is not None:
                 latest_mtime = newest_mtime
+                _LAST_BACKUP_MTIME_CACHE[cache_key] = latest_mtime
 
         if latest_mtime is None:
             adjacent_backup_path = f"{os.path.abspath(target_path)}.bak"
             if os.path.exists(adjacent_backup_path):
                 latest_mtime = os.path.getmtime(adjacent_backup_path)
+                _LAST_BACKUP_MTIME_CACHE[cache_key] = latest_mtime
 
         if latest_mtime is None:
             return True, target_key, target_policy
@@ -328,6 +335,7 @@ def write_json_with_backup(target_path, payload, backup_dir=None, keep_count=10,
             backup_dir = ensure_directory(os.path.abspath(backup_dir))
             versioned_backup_path = _build_versioned_backup_path(target_path, backup_dir)
             _copy_backup_with_fallback(target_path, versioned_backup_path, "write_json_with_backup")
+            _LAST_BACKUP_MTIME_CACHE[(backup_dir, target_path)] = datetime.now().timestamp()
             _prune_versioned_backups(target_path, backup_dir, effective_keep_count)
 
     fd, temp_path = tempfile.mkstemp(prefix="martin_", suffix=".json.tmp", dir=target_dir)

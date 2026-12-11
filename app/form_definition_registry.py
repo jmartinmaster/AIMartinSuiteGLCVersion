@@ -39,6 +39,23 @@ PACKAGE_SHIFT_CONFIG_FILENAME = "shift_config.json"
 PACKAGE_LOOKUPS_FILENAME = "lookups.json"
 PACKAGE_TEMPLATE_FILENAME = "template.xlsx"
 
+# Process-wide caches keyed by file path & stat signature (#30, #31)
+_FORM_REGISTRY_PAYLOAD_CACHE = {}
+_VALIDATED_FORM_JSON_CACHE = {}
+
+
+def clear_form_registry_caches():
+    _FORM_REGISTRY_PAYLOAD_CACHE.clear()
+    _VALIDATED_FORM_JSON_CACHE.clear()
+
+
+def _file_stat_sig(path):
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
 
 class FormDefinitionRegistry:
     def __init__(self):
@@ -371,6 +388,7 @@ class FormDefinitionRegistry:
             return json.load(handle)
 
     def _write_registry_payload(self, payload):
+        _FORM_REGISTRY_PAYLOAD_CACHE.pop(os.path.abspath(self.registry_path), None)
         return write_json_with_backup(
             self.registry_path,
             payload,
@@ -379,10 +397,25 @@ class FormDefinitionRegistry:
         )
 
     def get_registry(self):
+        abs_reg_path = os.path.abspath(self.registry_path)
+        settings_path = self.data_registry.resolve_read_path("settings")
+        cache_sig = (
+            _file_stat_sig(abs_reg_path),
+            _file_stat_sig(settings_path) if settings_path else None,
+        )
+        cached = _FORM_REGISTRY_PAYLOAD_CACHE.get(abs_reg_path)
+        if cached is not None and cached[0] == cache_sig and cache_sig[0] is not None:
+            return deepcopy(cached[1])
+
         raw_payload = self._read_registry_payload()
         normalized_payload = self._normalize_registry_payload(raw_payload)
         if normalized_payload != raw_payload or not os.path.exists(self.registry_path):
             self._write_registry_payload(normalized_payload)
+            cache_sig = (
+                _file_stat_sig(abs_reg_path),
+                _file_stat_sig(settings_path) if settings_path else None,
+            )
+        _FORM_REGISTRY_PAYLOAD_CACHE[abs_reg_path] = (cache_sig, deepcopy(normalized_payload))
         return normalized_payload
 
     def resolve_load_path(self, form_record):
@@ -479,8 +512,14 @@ class FormDefinitionRegistry:
             if form_info is not None:
                 load_path = form_info.get("load_path") or self.resolve_load_path(form_info)
                 if load_path and os.path.exists(load_path):
+                    abs_load = os.path.abspath(load_path)
+                    stat_sig = _file_stat_sig(abs_load)
+                    if stat_sig is not None and _VALIDATED_FORM_JSON_CACHE.get(abs_load) == stat_sig:
+                        return form_info
                     with open(load_path, "r", encoding="utf-8") as handle:
                         json.load(handle)
+                    if stat_sig is not None:
+                        _VALIDATED_FORM_JSON_CACHE[abs_load] = stat_sig
                     return form_info
         except Exception:
             pass

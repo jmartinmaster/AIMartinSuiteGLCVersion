@@ -19,10 +19,17 @@ import os
 from app.utils import local_or_resource_path
 
 __module_name__ = "Module Registry"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 MODULE_REGISTRY_RELATIVE_PATH = os.path.join("app", "module_registry.json")
 VALID_NAVIGATION_GROUPS = {"top", "middle", "bottom", "none"}
+
+# Process-wide cache keyed by absolute registry path -> (stat_sig, payload, module_map, indexes)
+_REGISTRY_CACHE = {}
+
+
+def clear_module_registry_cache():
+    _REGISTRY_CACHE.clear()
 
 
 class ModuleRegistryError(RuntimeError):
@@ -34,20 +41,63 @@ class ModuleRegistry:
         self.registry_path = registry_path or local_or_resource_path(MODULE_REGISTRY_RELATIVE_PATH)
         self._payload = None
         self._module_map = None
+        self._indexes = None
+
+    def _build_indexes(self, payload):
+        modules = payload["modules"]
+        managed_names = tuple(module["name"] for module in modules)
+        navigation_names = tuple(module["name"] for module in modules if module.get("navigation_visible"))
+        non_navigation_names = tuple(module["name"] for module in modules if not module.get("navigation_visible"))
+        launcher_names = tuple(module["name"] for module in modules if module.get("launcher_visible"))
+        preload_names = tuple(module["name"] for module in modules if module.get("preload_enabled"))
+        always_persistent_names = tuple(module["name"] for module in modules if module.get("always_persistent"))
+        protected_names = tuple(module["name"] for module in modules if module.get("protected"))
+        hidden_security_names = tuple(module["name"] for module in modules if module.get("hidden_until_authorized"))
+        allowed_roles = {
+            module["name"]: frozenset(module.get("allowed_roles", ()))
+            for module in modules
+            if module.get("allowed_roles")
+        }
+        return {
+            "managed_names": managed_names,
+            "navigation_names": navigation_names,
+            "non_navigation_names": non_navigation_names,
+            "launcher_names": launcher_names,
+            "preload_names": preload_names,
+            "always_persistent_names": always_persistent_names,
+            "protected_names": protected_names,
+            "hidden_security_names": hidden_security_names,
+            "allowed_roles": allowed_roles,
+        }
 
     def _load_registry_payload(self):
-        if self._payload is not None and self._module_map is not None:
+        if self._payload is not None and self._module_map is not None and self._indexes is not None:
+            return self._payload
+
+        abs_path = os.path.abspath(self.registry_path)
+        try:
+            st = os.stat(abs_path)
+            stat_sig = (st.st_mtime_ns, st.st_size)
+        except OSError as exc:
+            raise ModuleRegistryError(f"Could not read module registry at {self.registry_path}: {exc}") from exc
+
+        cached = _REGISTRY_CACHE.get(abs_path)
+        if cached is not None and cached[0] == stat_sig:
+            self._payload, self._module_map, self._indexes = cached[1], cached[2], cached[3]
             return self._payload
 
         try:
-            with open(self.registry_path, "r", encoding="utf-8") as handle:
+            with open(abs_path, "r", encoding="utf-8") as handle:
                 raw_payload = json.load(handle)
         except OSError as exc:
             raise ModuleRegistryError(f"Could not read module registry at {self.registry_path}: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise ModuleRegistryError(f"Module registry is not valid JSON: {exc}") from exc
 
-        self._payload, self._module_map = self._normalize_payload(raw_payload)
+        payload, module_map = self._normalize_payload(raw_payload)
+        indexes = self._build_indexes(payload)
+        _REGISTRY_CACHE[abs_path] = (stat_sig, payload, module_map, indexes)
+        self._payload, self._module_map, self._indexes = payload, module_map, indexes
         return self._payload
 
     def _normalize_payload(self, payload):
@@ -142,58 +192,80 @@ class ModuleRegistry:
         return dict(self._module_map[module_name])
 
     def get_module_path(self, module_name):
-        return self.get_module(module_name).get("module_path") or f"app.{module_name}"
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return self._module_map[module_name].get("module_path") or f"app.{module_name}"
 
     def get_module_display_name(self, module_name):
-        return self.get_module(module_name).get("display_name") or str(module_name).replace("_", " ").title()
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return self._module_map[module_name].get("display_name") or str(module_name).replace("_", " ").title()
 
     def get_navigation_group(self, module_name):
-        return self.get_module(module_name).get("navigation_group", "none")
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return self._module_map[module_name].get("navigation_group", "none")
 
     def get_default_initial_module_name(self):
         payload = self._load_registry_payload()
         return payload["default_initial_module"]
 
     def get_managed_module_names(self):
-        payload = self._load_registry_payload()
-        return [module["name"] for module in payload["modules"]]
+        self._load_registry_payload()
+        return list(self._indexes["managed_names"])
 
     def get_navigation_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("navigation_visible")]
+        self._load_registry_payload()
+        return list(self._indexes["navigation_names"])
 
     def get_non_navigation_module_names(self):
-        return [module["name"] for module in self.list_modules() if not module.get("navigation_visible")]
+        self._load_registry_payload()
+        return list(self._indexes["non_navigation_names"])
 
     def get_launcher_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("launcher_visible")]
+        self._load_registry_payload()
+        return list(self._indexes["launcher_names"])
 
     def get_preload_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("preload_enabled")]
+        self._load_registry_payload()
+        return list(self._indexes["preload_names"])
 
     def get_always_persistent_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("always_persistent")]
+        self._load_registry_payload()
+        return list(self._indexes["always_persistent_names"])
 
     def get_protected_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("protected")]
+        self._load_registry_payload()
+        return list(self._indexes["protected_names"])
 
     def get_hidden_security_module_names(self):
-        return [module["name"] for module in self.list_modules() if module.get("hidden_until_authorized")]
+        self._load_registry_payload()
+        return list(self._indexes["hidden_security_names"])
 
     def get_module_allowed_roles(self):
-        role_map = {}
-        for module in self.list_modules():
-            if module.get("allowed_roles"):
-                role_map[module["name"]] = set(module.get("allowed_roles", ()))
-        return role_map
+        self._load_registry_payload()
+        return {name: set(roles) for name, roles in self._indexes["allowed_roles"].items()}
 
     def is_navigation_module(self, module_name):
-        return bool(self.get_module(module_name).get("navigation_visible"))
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return bool(self._module_map[module_name].get("navigation_visible"))
 
     def is_module_persistable(self, module_name):
-        return bool(self.get_module(module_name).get("persistable"))
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return bool(self._module_map[module_name].get("persistable"))
 
     def is_module_always_persistent(self, module_name):
-        return bool(self.get_module(module_name).get("always_persistent"))
+        self._load_registry_payload()
+        if module_name not in self._module_map:
+            raise ModuleRegistryError(f"Module '{module_name}' is not registered.")
+        return bool(self._module_map[module_name].get("always_persistent"))
 
 
 def get_launcher_module_names():

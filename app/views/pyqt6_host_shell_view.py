@@ -606,12 +606,21 @@ class PyQt6HostShellView(QMainWindow):
     def refresh_update_status_visibility(self):
         if self.update_coordinator is not None:
             banner_text = str(self.update_coordinator.banner_var.get() or "").strip()
-            self.update_status_label.setText(banner_text)
             is_active = bool(self.update_coordinator.active)
         else:
-            is_active = bool(str(self.update_status_label.text() or "").strip())
-        self.update_status_frame.setVisible(is_active)
-        self._queue_viewport_resize_notification()
+            banner_text = str(self.update_status_label.text() or "").strip()
+            is_active = bool(banner_text)
+        last_text = getattr(self, "_last_banner_text", None)
+        last_visible = getattr(self, "_last_banner_visible", None)
+        if banner_text == last_text and is_active == last_visible:
+            return
+        self._last_banner_text = banner_text
+        self._last_banner_visible = is_active
+        if self.update_status_label.text() != banner_text:
+            self.update_status_label.setText(banner_text)
+        if self.update_status_frame.isVisible() != is_active:
+            self.update_status_frame.setVisible(is_active)
+            self._queue_viewport_resize_notification()
 
     def get_viewport_container(self):
         return self.viewport_container
@@ -787,10 +796,14 @@ class PyQt6HostShellView(QMainWindow):
     def mount_viewport_widget(self, widget, module_name=None):
         if widget is None or self.viewport_container_layout is None:
             return None
-        self.clear_viewport_container(delete_widgets=False)
-        widget.setParent(self.viewport_container)
-        self.viewport_container_layout.addWidget(widget)
-        self.prepare_viewport_for_module(module_name=module_name)
+        self.viewport_container.setUpdatesEnabled(False)
+        try:
+            self.clear_viewport_container(delete_widgets=False)
+            widget.setParent(self.viewport_container)
+            self.viewport_container_layout.addWidget(widget)
+            self.prepare_viewport_for_module(module_name=module_name)
+        finally:
+            self.viewport_container.setUpdatesEnabled(True)
         return widget
 
     def set_active_navigation_button(self, module_name=None):
@@ -854,14 +867,21 @@ class PyQt6HostShellView(QMainWindow):
     def apply_theme(self, theme_name=None):
         if theme_name is not None:
             self.theme_name = normalize_theme(theme_name)
+        theme_changed = getattr(self, "_applied_theme_name", None) != self.theme_name
         self.theme_tokens = get_theme_tokens(theme_name=self.theme_name)
         self._martin_theme_tokens = dict(self.theme_tokens)
         application = QApplication.instance()
         if application is not None:
-            application.setStyleSheet(get_qt_stylesheet(theme_name=self.theme_name, theme_tokens=self.theme_tokens))
-            application.setPalette(get_qt_palette(theme_name=self.theme_name, theme_tokens=self.theme_tokens))
-        self._apply_update_status_style()
-        self._refresh_nav_button_states()
+            if theme_changed or getattr(application, "_martin_applied_theme_name", None) != self.theme_name:
+                application.setStyleSheet(get_qt_stylesheet(theme_name=self.theme_name, theme_tokens=self.theme_tokens))
+                application.setPalette(get_qt_palette(theme_name=self.theme_name, theme_tokens=self.theme_tokens))
+                application._martin_applied_theme_name = self.theme_name
+        self._applied_theme_name = self.theme_name
+        if theme_changed:
+            self._apply_update_status_style()
+            self._refresh_nav_button_states(force=True)
+        else:
+            self._refresh_nav_button_states(force=False)
         self.refresh_update_status_visibility()
 
     def toggle_sidebar(self):
@@ -1118,10 +1138,13 @@ class PyQt6HostShellView(QMainWindow):
         )
         return False
 
-    def _refresh_nav_button_states(self):
+    def _refresh_nav_button_states(self, force=False):
         for module_name, button in self.module_buttons.items():
-            is_active = module_name == self.active_module_name
-            button.setProperty("active", bool(is_active))
+            is_active = bool(module_name == self.active_module_name)
+            previous_active = button.property("active")
+            if not force and previous_active is not None and bool(previous_active) == is_active:
+                continue
+            button.setProperty("active", is_active)
             style = button.style()
             if style is not None:
                 style.unpolish(button)
