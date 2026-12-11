@@ -17,7 +17,7 @@
 | Module Enhancements | Form Loader (production_log) Upgrade, Layout-System Support, and Preferred Alias Rollout | **Completed** | 1-7 | `docs/Completed Plans/` |
 | Architecture | Decouple Digital Form Engine and Global Registry System | **Completed (v2.5.8)** | 1-8 | `docs/Plans in Progress or not started/` |
 | Performance | Performance & Optimization (Waves 1–5) | **Delivered / Ready for Release Validation (v2.6.0)** | Waves 1-5 (`#49`–`#98`) | `CHANGELOG.md` |
-| Module Enhancements | Form Calculations Overhaul | **Next Up (Target v2.7.0)** | `#99`–`#139` | Backlog |
+| Module Enhancements | Form Calculations Overhaul (v2.7.0) | **Planned (Target v2.7.0)** | 1-4 (`#99`–`#139`) | `docs/Plans in Progress or not started/` |
 | Accessibility | Application-Wide NVDA Accessibility Verification | **Active (Next Up)** | 0-5 planned | `docs/Plans in Progress or not started/` |
 
 ---
@@ -97,6 +97,11 @@
 ### Form Calculations Overhaul (Target **v2.7.0**)
 - **Status**: Next Up (Backlog — `#99`–`#139`)
 - **Scope**: Next-milestone overhaul of the Form Calculations subsystem building on the v2.5.8 decoupled form engine and declarative `calculations.json` triggers.
+
+### [Form Calculations Overhaul Master Plan (v2.7.0)](docs/Plans%20in%20Progress%20or%20not%20started/Form%20Calculations%20Overhaul%20Master%20Plan%20(v2.7.0).md)
+- **Status**: Planned (Ready for execution — Target **v2.7.0**)
+- **Scope**: Overhaul Form Calculations (`#99`–`#139`) with a dedicated tokenizer/AST formula engine, live Variable Catalog synced to Form Loader and Layout Manager, dual-mode Basic (drag-and-drop) + Advanced (code editor) authoring UI, calculation sandbox, legacy formula migration, and formula version history.
+- **Trigger Keyword**: `EXECUTE_V270_FORM_CALCULATIONS_PLAN`
 
 ### [Application-Wide NVDA Accessibility Verification](docs/Plans%20in%20Progress%20or%20not%20started/Application-Wide%20NVDA%20Accessibility%20Verification.md)
 - **Status**: Active (Next Up — Ready for execution)
