@@ -769,8 +769,13 @@ class SettingsManagerQtView(QMainWindow):
             return
         branch_name = str(explicit_branch or "").strip() or self._resolve_selected_update_branch()
         repository_url = self.developer_repository_input.text().strip() if self.developer_repository_input is not None else ""
-        repository_display = repository_url or "default update repository"
-        self.developer_resolved_branch_label.setText(f"{repository_display} @ {branch_name}")
+        if repository_url:
+            clean_repo = repository_url.rstrip("/")
+            if clean_repo.endswith(".git"):
+                clean_repo = clean_repo[:-4]
+            self.developer_resolved_branch_label.setText(f"{clean_repo}/tree/{branch_name}  (branch: {branch_name})")
+        else:
+            self.developer_resolved_branch_label.setText(f"default update repository @ {branch_name}")
 
     def render_snapshot(self, snapshot):
         snapshot = snapshot if isinstance(snapshot, dict) else {}

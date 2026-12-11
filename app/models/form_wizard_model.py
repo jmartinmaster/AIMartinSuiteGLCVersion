@@ -41,6 +41,13 @@ class FormWizardModel:
         # Load standard defaults initially
         self.load_defaults()
 
+    def load_blank(self):
+        self.template_path = ""
+        self.sections = []
+        self.single_sections = {}
+        self.repeating_sections = {}
+        self.export_prefix = ""
+
     def load_defaults(self):
         default_config = self.layout_manager._get_default_config_template()
         self.template_path = str(default_config.get("template_path", ""))
@@ -83,7 +90,7 @@ class FormWizardModel:
         config = {
             "template_path": self.template_path,
             "sections": self.sections,
-            "export_prefix": self.export_prefix or self.form_name or "Production Log",
+            "export_prefix": self.export_prefix or self.form_name or "Form",
             "editor_presets": {},
             "calculations": {},
         }

@@ -192,8 +192,6 @@ class LayoutManagerModel:
         raw_sections = config.get("sections") if isinstance(config, dict) else None
         if not isinstance(raw_sections, list):
             raw_sections = []
-        if not raw_sections:
-            raw_sections = deepcopy(DEFAULT_SECTIONS)
 
         normalized_sections = []
         seen_ids = set()
@@ -867,19 +865,7 @@ class LayoutManagerModel:
         if inferred_bindings:
             return inferred_bindings
 
-        return [
-            {
-                "section_id": normalize_row_section_name(section.get("id") or section.get("fields_key") or ""),
-                "behavior_profile": normalize_role_name(section.get("behavior_profile") or section.get("id") or ""),
-                "fields_key": section["fields_key"],
-                "mapping_key": section["mapping_key"],
-            }
-            for section in DEFAULT_SECTIONS
-            if isinstance(section, dict)
-            and str(section.get("section_type") or "").strip().lower() == "repeating"
-            and str(section.get("fields_key") or "").strip()
-            and str(section.get("mapping_key") or "").strip()
-        ]
+        return []
 
     def normalize_config(self, config, form_info=None):
         if not isinstance(config, dict):
@@ -1083,6 +1069,11 @@ class LayoutManagerModel:
 
     def load_current_config(self):
         form_info = self.service.get_active_form_info()
+        if not isinstance(form_info, dict):
+            self.current_source_path = None
+            self.current_save_path = None
+            self.is_dirty = False
+            return {}, None, None
         config, source_path = self.service.load_form(form_info=form_info)
         config = self.normalize_config(config, form_info=form_info)
         self.validate_config(config)
@@ -1093,8 +1084,13 @@ class LayoutManagerModel:
 
     def load_current_text(self):
         form_info = self.service.get_active_form_info()
+        if not isinstance(form_info, dict):
+            return "{}"
         text, _source_path = self.service.load_form_text(form_info=form_info)
         return text
+
+    def restore_builtin_forms(self, form_ids=None):
+        return self.service.restore_builtin_forms(form_ids=form_ids)
 
     def load_form_config(self, form_id):
         form_info = self.service.get_form_info(form_id)
@@ -1434,8 +1430,8 @@ class LayoutManagerModel:
             fields_list = config.get(fields_key)
             if not isinstance(fields_list, list):
                 raise ValueError(f"Fields key '{fields_key}' referenced by section '{section_id}' must be a list.")
-            if len(fields_list) < 2:
-                raise ValueError(f"Section '{section_id}' must contain at least two fields.")
+            if len(fields_list) < 1:
+                raise ValueError(f"Section '{section_id}' must contain at least one field.")
 
         if "header_fields" in config:
             self.validate_header_fields(config["header_fields"])
@@ -3015,18 +3011,24 @@ class LayoutManagerModel:
         """
         Detects missing standard roles/fields in the given layout configuration.
         """
-        # Header roles
-        header_fields = config.get("header_fields", [])
-        existing_header_roles = {self._resolve_field_role("header", f) for f in header_fields if isinstance(f, dict)}
-        existing_header_roles.discard("")
-        
-        standard_header_roles = [
-            "log_date", "shift_number", "shift_hours", "operator_name", "shift_leader", 
-            "production_line", "goal_rate", "total_molds", "shift_start_time", 
-            "shift_end_time", "target_time", "cast_date"
-        ]
-        missing_header = [role for role in standard_header_roles if role not in existing_header_roles]
-        
+        # Header roles (only check if the form declares a header section)
+        declared_profiles = {
+            str(s.get("behavior_profile") or s.get("id") or "").strip().lower()
+            for s in (config.get("sections") or [])
+            if isinstance(s, dict)
+        }
+        missing_header = []
+        if "header" in declared_profiles and "header_fields" in config:
+            header_fields = config.get("header_fields", [])
+            existing_header_roles = {self._resolve_field_role("header", f) for f in header_fields if isinstance(f, dict)}
+            existing_header_roles.discard("")
+            standard_header_roles = [
+                "log_date", "shift_number", "shift_hours", "operator_name", "shift_leader",
+                "production_line", "goal_rate", "total_molds", "shift_start_time",
+                "shift_end_time", "target_time", "cast_date",
+            ]
+            missing_header = [role for role in standard_header_roles if role not in existing_header_roles]
+
         # Repeating sections
         repeating_bindings = self._iter_repeating_section_bindings(config)
         prod_fields_key = None
@@ -3037,38 +3039,34 @@ class LayoutManagerModel:
                 prod_fields_key = binding["fields_key"]
             elif profile == "downtime":
                 down_fields_key = binding["fields_key"]
-                
-        # Production roles
+
+        # Production roles (only check if form actually declares a production section)
         standard_prod_roles = [
             "job_order", "part_number", "rate_value", "rate_override_toggle", "mold_count", "duration_minutes"
         ]
         missing_prod = []
         if prod_fields_key:
             existing_prod_roles = {
-                self._resolve_field_role("production", f) 
-                for f in config.get(prod_fields_key, []) 
+                self._resolve_field_role("production", f)
+                for f in config.get(prod_fields_key, [])
                 if isinstance(f, dict)
             }
             existing_prod_roles.discard("")
             missing_prod = [role for role in standard_prod_roles if role not in existing_prod_roles]
-        else:
-            missing_prod = list(standard_prod_roles)
-            
-        # Downtime roles
+
+        # Downtime roles (only check if form actually declares a downtime section)
         standard_down_roles = [
             "start_clock", "stop_clock", "downtime_code", "cause_text", "duration_minutes"
         ]
         missing_down = []
         if down_fields_key:
             existing_down_roles = {
-                self._resolve_field_role("downtime", f) 
-                for f in config.get(down_fields_key, []) 
+                self._resolve_field_role("downtime", f)
+                for f in config.get(down_fields_key, [])
                 if isinstance(f, dict)
             }
             existing_down_roles.discard("")
             missing_down = [role for role in standard_down_roles if role not in existing_down_roles]
-        else:
-            missing_down = list(standard_down_roles)
             
         # Check metadata
         active_form_info = None

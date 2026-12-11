@@ -54,6 +54,7 @@ DEFAULT_SETTINGS_PAYLOAD = {
     "downtime_codes": deepcopy(DEFAULT_DT_CODE_MAP),
     "module_whitelist": [],
     "persistent_modules": [],
+    "hidden_builtin_forms": [],
     "backup_policy": {
         "enabled": True,
         "interval_min": 30,

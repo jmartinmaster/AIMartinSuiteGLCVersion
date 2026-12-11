@@ -13,13 +13,15 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-__module_name__ = "Rate Manager Qt View"
-__version__ = "1.1.2"
+__module_name__ = "Global Registry Editor Qt View"
+__version__ = "2.0.0"
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication,
+    QComboBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -44,6 +46,7 @@ class RateManagerQtView(QMainWindow):
         self.payload = dict(payload or {})
         self.theme_tokens = dict(self.payload.get("theme_tokens") or {})
         self.embedded = parent_widget is not None
+        self._updating_datasets = False
         self._build_ui()
         self.apply_theme(theme_tokens=self.theme_tokens)
         if self.embedded:
@@ -61,7 +64,7 @@ class RateManagerQtView(QMainWindow):
         self.show()
 
     def _build_ui(self):
-        self.setWindowTitle(str(self.payload.get("window_title") or "Rate Manager"))
+        self.setWindowTitle(str(self.payload.get("window_title") or "Global Registry Editor [Global Application Registry]"))
         if not self.embedded:
             self._fit_window_to_screen(1100, 800)
 
@@ -70,21 +73,46 @@ class RateManagerQtView(QMainWindow):
         root_layout.setContentsMargins(18, 18, 18, 18)
         root_layout.setSpacing(12)
 
-        title_label = QLabel(str(self.payload.get("title") or "Rate Manager"))
+        title_label = QLabel(str(self.payload.get("title") or "Global Registry Editor"))
         title_label.setObjectName("pageTitle")
         root_layout.addWidget(title_label)
 
-        subtitle_label = QLabel(str(self.payload.get("subtitle") or "Manage per-part target rates."))
+        subtitle_label = QLabel(
+            str(
+                self.payload.get("subtitle")
+                or "[Global Application Registry] Manage shared Part Rates, Downtime Codes, and custom global lookup tables."
+            )
+        )
         subtitle_label.setObjectName("mutedLabel")
         subtitle_label.setWordWrap(True)
         root_layout.addWidget(subtitle_label)
+
+        dataset_row = QHBoxLayout()
+        dataset_row.addWidget(QLabel("Dataset:"))
+        self.dataset_combo = QComboBox()
+        self.dataset_combo.setMinimumWidth(260)
+        self.dataset_combo.setAccessibleName("Global Registry Dataset Selector")
+        self.dataset_combo.setAccessibleDescription("Select which shared global lookup table to view and edit.")
+        self.dataset_combo.currentIndexChanged.connect(self._on_dataset_index_changed)
+        dataset_row.addWidget(self.dataset_combo, 1)
+
+        self.new_dataset_button = QPushButton("New Dataset")
+        self.new_dataset_button.setAccessibleName("Create New Global Dataset")
+        self.new_dataset_button.clicked.connect(self.controller.create_custom_dataset)
+        dataset_row.addWidget(self.new_dataset_button)
+
+        self.delete_dataset_button = QPushButton("Delete Dataset")
+        self.delete_dataset_button.setAccessibleName("Delete Custom Global Dataset")
+        self.delete_dataset_button.clicked.connect(self.controller.delete_custom_dataset)
+        dataset_row.addWidget(self.delete_dataset_button)
+        root_layout.addLayout(dataset_row)
 
         search_row = QHBoxLayout()
         search_row.addWidget(QLabel("Search:"))
         self.search_input = QLineEdit()
         self.search_input.textChanged.connect(self.controller.on_search_changed)
-        self.search_input.setAccessibleName("Search Rates")
-        self.search_input.setAccessibleDescription("Type here to filter part numbers in the rates list.")
+        self.search_input.setAccessibleName("Search Registry Entries")
+        self.search_input.setAccessibleDescription("Type here to filter entries in the selected global dataset.")
         search_row.addWidget(self.search_input, 1)
         root_layout.addLayout(search_row)
 
@@ -96,38 +124,40 @@ class RateManagerQtView(QMainWindow):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setAccessibleName("Rates standards list")
-        self.table.setAccessibleDescription("Table containing part numbers and their respective target rates.")
+        self.table.setAccessibleName("Global registry entries list")
+        self.table.setAccessibleDescription("Table containing key-value entries for the selected global lookup dataset.")
         root_layout.addWidget(self.table, 1)
 
         form_row = QHBoxLayout()
-        form_row.addWidget(QLabel("Part #:"))
+        self.key_label = QLabel("Part Number:")
+        form_row.addWidget(self.key_label)
         self.part_input = QLineEdit()
-        self.part_input.setAccessibleName("Part Number input")
-        self.part_input.setAccessibleDescription("Enter the part number to add or edit.")
+        self.part_input.setAccessibleName("Entry Key input")
+        self.part_input.setAccessibleDescription("Enter the lookup key to add or edit.")
         form_row.addWidget(self.part_input)
-        form_row.addWidget(QLabel("Rate:"))
+        self.value_label = QLabel("Target Rate:")
+        form_row.addWidget(self.value_label)
         self.rate_input = QLineEdit()
-        self.rate_input.setAccessibleName("Target Rate input")
-        self.rate_input.setAccessibleDescription("Enter the molds-per-hour target rate for the part.")
+        self.rate_input.setAccessibleName("Entry Value input")
+        self.rate_input.setAccessibleDescription("Enter the value for the lookup key.")
         form_row.addWidget(self.rate_input)
         root_layout.addLayout(form_row)
 
         actions = QHBoxLayout()
         self.primary_button = QPushButton("Add")
         self.primary_button.clicked.connect(self.controller.add_rate)
-        self.primary_button.setAccessibleName("Add rate standards button")
-        self.primary_button.setAccessibleDescription("Click to add the new part and target rate or save edits.")
+        self.primary_button.setAccessibleName("Add registry entry button")
+        self.primary_button.setAccessibleDescription("Click to add the new entry or save edits.")
         actions.addWidget(self.primary_button)
         self.secondary_button = QPushButton("Edit")
         self.secondary_button.clicked.connect(self.controller.enter_edit_mode)
-        self.secondary_button.setAccessibleName("Edit selected rate standard button")
-        self.secondary_button.setAccessibleDescription("Click to edit the selected part's target rate or cancel.")
+        self.secondary_button.setAccessibleName("Edit selected registry entry button")
+        self.secondary_button.setAccessibleDescription("Click to edit the selected entry or cancel.")
         actions.addWidget(self.secondary_button)
         self.delete_button = QPushButton("Delete")
         self.delete_button.clicked.connect(self.controller.delete_rate)
-        self.delete_button.setAccessibleName("Delete selected rate standard button")
-        self.delete_button.setAccessibleDescription("Click to delete the selected part number and its rate standard.")
+        self.delete_button.setAccessibleName("Delete selected registry entry button")
+        self.delete_button.setAccessibleDescription("Click to delete the selected entry.")
         actions.addWidget(self.delete_button)
         actions.addStretch(1)
         root_layout.addLayout(actions)
@@ -135,7 +165,47 @@ class RateManagerQtView(QMainWindow):
         self.setCentralWidget(central_widget)
         self.status_bar = QStatusBar(self)
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("Rate Manager ready.", 5000)
+        self.status_bar.showMessage("Global Registry Editor ready.", 5000)
+
+    def _on_dataset_index_changed(self, _index):
+        if self._updating_datasets:
+            return
+        dataset_id = self.dataset_combo.currentData()
+        if dataset_id:
+            self.controller.on_dataset_selected(str(dataset_id))
+
+    def set_datasets(self, datasets, active_dataset_id):
+        self._updating_datasets = True
+        try:
+            self.dataset_combo.clear()
+            selected_index = 0
+            for idx, item in enumerate(datasets):
+                label = item.get("name") or item.get("id")
+                if item.get("built_in"):
+                    label = f"{label} [Built-in]"
+                self.dataset_combo.addItem(label, item.get("id"))
+                if item.get("id") == active_dataset_id:
+                    selected_index = idx
+            if self.dataset_combo.count() > 0:
+                self.dataset_combo.setCurrentIndex(selected_index)
+        finally:
+            self._updating_datasets = False
+
+    def apply_dataset_metadata(self, meta):
+        key_label = str(meta.get("key_label") or "Key")
+        value_label = str(meta.get("value_label") or "Value")
+        self.table.setHorizontalHeaderLabels([key_label, value_label])
+        self.key_label.setText(f"{key_label}:")
+        self.value_label.setText(f"{value_label}:")
+        self.delete_dataset_button.setEnabled(not bool(meta.get("built_in", False)))
+
+    def prompt_new_dataset_name(self):
+        name, ok = QInputDialog.getText(
+            self,
+            "New Global Dataset",
+            "Enter a name for the new global lookup table (e.g. Equipment List):",
+        )
+        return (str(name or "").strip(), bool(ok))
 
     def _available_screen_geometry(self):
         window_handle = self.windowHandle()
@@ -174,7 +244,7 @@ class RateManagerQtView(QMainWindow):
         for row_index, row in enumerate(rows):
             self.table.setItem(row_index, 0, QTableWidgetItem(str(row[0])))
             self.table.setItem(row_index, 1, QTableWidgetItem(str(row[1])))
-        self.set_status(f"Loaded {len(rows)} rate item(s).")
+        self.set_status(f"Loaded {len(rows)} registry entry item(s).")
 
     def get_selected_part(self):
         selected_rows = self.table.selectionModel().selectedRows()

@@ -12,6 +12,11 @@ data/*
 !data/config/
 data/config/*
 !data/config/*.json
+!data/forms/
+data/forms/*
+!data/forms/temp_form_title/
+!data/forms/shift_activity_log/
+!data/forms/inspection_checklist/
 exports/
 logs/
 /settings.json

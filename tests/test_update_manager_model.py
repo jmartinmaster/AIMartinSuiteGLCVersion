@@ -169,6 +169,59 @@ class TestUpdateManagerModel(unittest.TestCase):
         self.assertTrue(row["update_available"])
         self.assertFalse(row["downgrade_available"])
 
+    def test_generate_and_verify_signed_manifest_round_trip(self):
+        import tempfile
+        from pathlib import Path
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from cryptography.hazmat.primitives import serialization
+        from scripts.generate_manifest import generate_manifest, verify_existing_manifest
+
+        private_key = ed25519.Ed25519PrivateKey.generate()
+        priv_hex = private_key.private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).hex()
+        pub_hex = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        ).hex()
+
+        repo_root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_path = Path(tmp_dir) / "manifest_test.json"
+            manifest = generate_manifest(
+                channel="dev",
+                output_path=out_path,
+                private_key_hex=priv_hex,
+                repo_root=repo_root,
+                public_key_hex=pub_hex,
+                quiet=True,
+            )
+            self.assertEqual(manifest["release_channel"], "dev")
+            self.assertTrue(manifest.get("signature"))
+            self.assertGreater(len(manifest.get("artifacts", {})), 10)
+            verified_count = verify_existing_manifest(out_path, repo_root=repo_root, public_key_hex=pub_hex)
+            self.assertEqual(verified_count, len(manifest["artifacts"]))
+
+    def test_verify_remote_manifest_uses_dev_manifest_on_dev_channel(self):
+        import json
+        from unittest import mock
+
+        model = update_manager_model.UpdateManagerModel()
+        requested_paths = []
+
+        def fake_fetch(_remote_info, _branch_name, relative_path, timeout=15):
+            requested_paths.append(relative_path)
+            return json.dumps({"version": "2.5.3", "release_channel": "dev", "artifacts": {}, "signature": "abc"})
+
+        with mock.patch.object(model, "load_settings", return_value={"release_channel": "dev", "allow_unsigned_dev_updates": True}):
+            with mock.patch.object(update_manager_model, "fetch_remote_payload_text", side_effect=fake_fetch):
+                result = model.verify_remote_manifest(("jmartinmaster", "AIMartinSuiteGLCVersion"), "Development")
+
+        self.assertEqual(requested_paths, ["manifest_dev.json"])
+        self.assertEqual(result["release_channel"], "dev")
+
 
 if __name__ == "__main__":
     unittest.main()

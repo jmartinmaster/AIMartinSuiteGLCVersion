@@ -529,21 +529,58 @@ def write_sha256_checksum_if_exists(artifact_path):
     return write_sha256_checksum_file(artifact_path)
 
 
+def _resolve_manifest_signing_key():
+    env_key = os.environ.get(MARTIN_MANIFEST_SIGNING_KEY_ENV, "").strip()
+    if env_key:
+        return env_key, f"${MARTIN_MANIFEST_SIGNING_KEY_ENV}"
+    vault_path = REPO_ROOT / ".vault"
+    if vault_path.is_file():
+        vault_key = vault_path.read_text(encoding="utf-8").strip()
+        if vault_key:
+            return vault_key, ".vault"
+    return "", ""
+
+
 def _build_manifest_signature(manifest_payload, signing_key_hex):
     from app.utils.crypto_utils import sign_data
 
     canonical_payload = {key: value for key, value in manifest_payload.items() if key != "signature"}
     canonical_bytes = json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return sign_data(signing_key_hex, canonical_bytes)
+
+
 def refresh_manifest_hashes_for_build(module_only=False):
-    signing_key_hex = os.environ.get(MARTIN_MANIFEST_SIGNING_KEY_ENV, "").strip()
+    signing_key_hex, signing_key_source = _resolve_manifest_signing_key()
     signing_enabled = bool(signing_key_hex)
     updated_manifest_paths = []
     unsigned_manifest_paths = []
     updated_artifact_count = 0
 
+    try:
+        from app.app_identity import load_version_from_main
+        current_app_version = load_version_from_main()
+    except Exception:
+        current_app_version = None
+
+    channel_by_name = {
+        "manifest.json": "stable",
+        "manifest_dev.json": "dev",
+    }
+
     for manifest_path in MANIFEST_FILE_PATHS:
         if not manifest_path.exists():
+            if not module_only and signing_enabled:
+                from scripts.generate_manifest import generate_manifest
+
+                generated = generate_manifest(
+                    channel=channel_by_name.get(manifest_path.name, "stable"),
+                    output_path=manifest_path,
+                    private_key_hex=signing_key_hex,
+                    repo_root=REPO_ROOT,
+                    quiet=True,
+                )
+                updated_artifact_count += len(generated.get("artifacts", {}))
+                updated_manifest_paths.append(manifest_path)
             continue
 
         with manifest_path.open("r", encoding="utf-8") as handle:
@@ -552,6 +589,9 @@ def refresh_manifest_hashes_for_build(module_only=False):
         artifacts = manifest_payload.get("artifacts")
         if not isinstance(artifacts, dict):
             raise BuildError(f"Manifest at {manifest_path} is missing a valid 'artifacts' object.")
+
+        if current_app_version:
+            manifest_payload["version"] = current_app_version
 
         updated_artifacts = {}
         for relative_path, artifact_meta in artifacts.items():
@@ -592,16 +632,18 @@ def refresh_manifest_hashes_for_build(module_only=False):
             + f" ({updated_artifact_count} entries) ---"
         )
     if signing_enabled and updated_manifest_paths:
-        print(f"--- Re-signed manifest files with ${MARTIN_MANIFEST_SIGNING_KEY_ENV}. ---")
+        print(f"--- Re-signed manifest files with {signing_key_source}. ---")
     elif unsigned_manifest_paths:
         print(
             "--- Manifest signatures were not refreshed "
-            f"(set ${MARTIN_MANIFEST_SIGNING_KEY_ENV} to re-sign). "
+            f"(set ${MARTIN_MANIFEST_SIGNING_KEY_ENV} or provide .vault to re-sign). "
             "Use unsigned dev updates for local override-only workflows. ---"
         )
 
 
 def verify_manifest_hashes_for_build(module_only=False):
+    from app.utils.crypto_utils import verify_manifest
+
     validated_manifest_paths = []
     validated_artifact_count = 0
     for manifest_path in MANIFEST_FILE_PATHS:
@@ -614,10 +656,13 @@ def verify_manifest_hashes_for_build(module_only=False):
             REPO_ROOT,
             module_only=module_only,
         )
+        if manifest_payload.get("signature"):
+            if not verify_manifest(manifest_payload):
+                raise RuntimeError(f"Ed25519 signature verification failed for {manifest_path.name}.")
         validated_manifest_paths.append(manifest_path.name)
     if validated_manifest_paths:
         print(
-            "--- Verified manifest hashes against source paths: "
+            "--- Verified manifest hashes and signatures: "
             + ", ".join(validated_manifest_paths)
             + f" ({validated_artifact_count} entries) ---"
         )

@@ -19,8 +19,8 @@ from app.views.rate_manager_qt_view import RateManagerQtView
 INFO = "info"
 SUCCESS = "success"
 
-__module_name__ = "Rate Manager Qt Controller"
-__version__ = "1.1.2"
+__module_name__ = "Global Registry Editor Qt Controller"
+__version__ = "2.0.0"
 
 
 class RateManagerQtController:
@@ -30,6 +30,7 @@ class RateManagerQtController:
         self.model = RateManagerModel()
         self.payload = self._build_view_payload()
         self.view = RateManagerQtView(self, self.payload, parent_widget=parent)
+        self._refresh_datasets()
         self.refresh_table(initial=True)
         self.view.show()
 
@@ -43,11 +44,16 @@ class RateManagerQtController:
         dispatcher = self.dispatcher
         theme_tokens = dict(getattr(getattr(dispatcher, "view", None), "theme_tokens", {}) or {})
         return {
-            "window_title": "Rate Manager - Production Logging Center",
-            "title": "Rate Manager",
-            "subtitle": "Manage per-part target rate entries in the shared PyQt6 workspace.",
+            "window_title": "Global Registry Editor [Global Application Registry]",
+            "title": "Global Registry Editor",
+            "subtitle": "[Global Application Registry] Manage Part Number Rates, Downtime Codes, and custom global lookup tables.",
             "theme_tokens": theme_tokens,
         }
+
+    def _refresh_datasets(self):
+        datasets = self.model.list_datasets()
+        self.view.set_datasets(datasets, self.model.active_dataset_id)
+        self.view.apply_dataset_metadata(self.model.get_active_dataset_meta())
 
     def _sync_shared_data(self):
         if hasattr(self.dispatcher, "shared_data"):
@@ -58,12 +64,50 @@ class RateManagerQtController:
         self.view.raise_()
         self.view.activateWindow()
 
+    def on_dataset_selected(self, dataset_id):
+        try:
+            meta = self.model.select_dataset(dataset_id)
+            self.view.reset_form()
+            self.view.apply_dataset_metadata(meta)
+            self.refresh_table()
+            self.view.set_status(f"Switched to dataset: {meta.get('name')}")
+        except Exception as exc:
+            self.view.show_error("Global Registry Editor", str(exc))
+
+    def create_custom_dataset(self, name=None):
+        try:
+            if name is None:
+                name, ok = self.view.prompt_new_dataset_name()
+                if not ok or not name:
+                    return None
+            meta = self.model.create_custom_dataset(name)
+            self.view.reset_form()
+            self._refresh_datasets()
+            self.refresh_table()
+            self.show_toast("Dataset Created", f"Created global dataset '{meta['name']}'.", SUCCESS)
+            return meta
+        except Exception as exc:
+            self.view.show_error("Global Registry Editor", str(exc))
+            return None
+
+    def delete_custom_dataset(self, dataset_id=None):
+        try:
+            deleted_id = self.model.delete_custom_dataset(dataset_id)
+            self.view.reset_form()
+            self._refresh_datasets()
+            self.refresh_table()
+            self.show_toast("Dataset Deleted", f"Deleted custom dataset '{deleted_id}'.", SUCCESS)
+            return deleted_id
+        except Exception as exc:
+            self.view.show_error("Global Registry Editor", str(exc))
+            return None
+
     def refresh_table(self, initial=False):
         rows = self.model.get_filtered_rates(self.view.get_search_text())
         self.view.refresh_table(rows)
         self._sync_shared_data()
         if initial:
-            self.view.set_status("Rate Manager ready.")
+            self.view.set_status("Global Registry Editor ready.")
 
     def on_search_changed(self):
         self.refresh_table()
@@ -79,11 +123,11 @@ class RateManagerQtController:
         try:
             part_key = self.view.get_selected_part()
             if not part_key:
-                raise ValueError("Select a rate row before editing.")
+                raise ValueError("Select an entry before editing.")
             edit_part, edit_rate = self.model.begin_edit(part_key)
             self.view.populate_edit_form(edit_part, edit_rate)
         except Exception as exc:
-            self.view.show_error("Rate Manager", str(exc))
+            self.view.show_error("Global Registry Editor", str(exc))
 
     def save_edit(self):
         try:
@@ -91,9 +135,9 @@ class RateManagerQtController:
             self.model.save_edit(new_rate)
             self.view.reset_form()
             self.refresh_table()
-            self.show_toast("Rate Saved", "Updated target rate.", INFO)
+            self.show_toast("Entry Saved", "Updated global registry entry.", INFO)
         except Exception as exc:
-            self.view.show_error("Rate Manager", str(exc))
+            self.view.show_error("Global Registry Editor", str(exc))
 
     def cancel_edit(self):
         self.model.cancel_edit()
@@ -105,21 +149,21 @@ class RateManagerQtController:
             self.model.add_rate(part, rate)
             self.view.reset_form()
             self.refresh_table()
-            self.show_toast("Rate Added", "Added target rate entry.", SUCCESS)
+            self.show_toast("Entry Added", "Added global registry entry.", SUCCESS)
         except Exception as exc:
-            self.view.show_error("Rate Manager", str(exc))
+            self.view.show_error("Global Registry Editor", str(exc))
 
     def delete_rate(self):
         try:
             part_key = self.view.get_selected_part()
             if not part_key:
-                raise ValueError("Select a rate row before deleting.")
+                raise ValueError("Select an entry before deleting.")
             self.model.delete_rate(part_key)
             self.view.reset_form()
             self.refresh_table()
-            self.show_toast("Rate Deleted", "Removed target rate entry.", SUCCESS)
+            self.show_toast("Entry Deleted", "Removed global registry entry.", SUCCESS)
         except Exception as exc:
-            self.view.show_error("Rate Manager", str(exc))
+            self.view.show_error("Global Registry Editor", str(exc))
 
     def apply_theme(self):
         if self.dispatcher is not None:

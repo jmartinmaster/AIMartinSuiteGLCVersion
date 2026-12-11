@@ -165,7 +165,23 @@ class ProductionLogQtController:
         self.payload["theme_tokens"] = dict(self.payload.get("theme_tokens") or {})
 
     def get_active_form_info(self):
-        return dict(self.model.form_registry.get_active_form())
+        active = self.model.form_registry.get_active_form()
+        return dict(active) if isinstance(active, dict) else None
+
+    def open_layout_manager_from_empty_state(self):
+        if self.dispatcher is not None and hasattr(self.dispatcher, "load_module"):
+            self.dispatcher.load_module("layout_manager")
+            return True
+        self.view.show_info("Layout Manager", "Open Layout Manager from the sidebar to create a new form.")
+        return False
+
+    def restore_default_forms_from_empty_state(self):
+        self.model.form_registry.restore_builtin_forms()
+        self.reload_active_form()
+        if self.dispatcher is not None and hasattr(self.dispatcher, "notify_active_form_changed"):
+            self.dispatcher.notify_active_form_changed(source_instance=self, active_form_info=self.get_active_form_info())
+        self.view.set_status("Restored packaged default forms.")
+        return True
 
     def list_available_forms(self):
         return [dict(form_info) for form_info in self.model.form_registry.list_forms()]
@@ -266,6 +282,20 @@ class ProductionLogQtController:
         self.view.show_info(title, message)
 
     def _initialize_form(self):
+        active_form = self.model.get_active_form_info()
+        if active_form is None:
+            self._refresh_form_selector()
+            self.view.set_empty_state(True)
+            self.view.mark_clean({})
+            self.view.set_status("No forms available. Open Layout Manager or restore default forms.")
+            return
+
+        self.view.set_empty_state(False)
+        self.view.apply_form_feature_visibility(
+            self.sections,
+            layout_config=self.layout_config,
+            calculation_settings=self.model.calculation_settings,
+        )
         self.view.set_form_name(self.model.get_active_form_name())
         self._refresh_form_selector()
         self.balance_state = self.model.normalize_balance_state()
@@ -771,6 +801,8 @@ class ProductionLogQtController:
         )
 
     def calculate_metrics(self, silent=False):
+        if self.model.get_active_form_info() is None:
+            return
         import time
         start_time = time.perf_counter()
         try:

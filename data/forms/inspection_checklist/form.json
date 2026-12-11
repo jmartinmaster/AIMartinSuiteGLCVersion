@@ -1,0 +1,111 @@
+{
+    "_license": "Production Logging Center (GLC Edition) - Copyright (C) 2026 Jamie Martin. Licensed under GNU GPLv3.",
+    "form_name": "Inspection Checklist",
+    "description": "Generic equipment and safety inspection checklist with pass/fail verification.",
+    "template_path": "",
+    "export_prefix": "Inspection Checklist",
+    "template": {
+        "sheet_name": "Inspection Checklist"
+    },
+    "sections": [
+        {
+            "id": "header",
+            "name": "Inspection Details",
+            "section_type": "single",
+            "behavior_profile": "header",
+            "fields_key": "header_fields"
+        },
+        {
+            "id": "inspection_items",
+            "name": "Checklist Items",
+            "section_type": "repeating",
+            "behavior_profile": "generic",
+            "fields_key": "inspection_row_fields",
+            "mapping_key": "inspection_mapping",
+            "default_max_rows": 25
+        }
+    ],
+    "header_fields": [
+        {
+            "id": "inspection_date",
+            "label": "Inspection Date",
+            "row": "0",
+            "col": "0",
+            "cell": "B2",
+            "width": "12",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        },
+        {
+            "id": "inspector",
+            "label": "Inspector",
+            "row": "0",
+            "col": "2",
+            "cell": "D2",
+            "width": "16",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        },
+        {
+            "id": "equipment_id",
+            "label": "Equipment ID",
+            "row": "1",
+            "col": "0",
+            "cell": "B3",
+            "width": "16",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        },
+        {
+            "id": "location",
+            "label": "Location",
+            "row": "1",
+            "col": "2",
+            "cell": "D3",
+            "width": "16",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        }
+    ],
+    "inspection_row_fields": [
+        {
+            "id": "checkpoint",
+            "label": "Checkpoint",
+            "widget": "entry",
+            "width": "24",
+            "user_input": true
+        },
+        {
+            "id": "result",
+            "label": "Result",
+            "widget": "combobox",
+            "width": "12",
+            "values": ["Pass", "Fail", "N/A"],
+            "user_input": true
+        },
+        {
+            "id": "notes",
+            "label": "Notes / Corrective Action",
+            "widget": "entry",
+            "width": "32",
+            "user_input": true
+        }
+    ],
+    "inspection_mapping": {
+        "start_row": 6,
+        "max_rows": 25,
+        "columns": {
+            "checkpoint": {"column": "A", "import_enabled": true, "export_enabled": true},
+            "result": {"column": "B", "import_enabled": true, "export_enabled": true},
+            "notes": {"column": "C", "import_enabled": true, "export_enabled": true}
+        }
+    },
+    "calculations": {
+        "companion_relative_path": "data/forms/inspection_checklist/calculations.json",
+        "section_profiles": []
+    }
+}

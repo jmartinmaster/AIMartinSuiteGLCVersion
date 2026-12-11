@@ -393,7 +393,7 @@ class RecoveryViewerModel:
                     "kind": "Archived Form Layout Backup",
                     "form_id": form_id,
                     "form_name": self.get_form_name(form_id),
-                    "target_path": external_path(os.path.join("data", "forms", f"{form_id}.json")),
+                    "target_path": external_path(os.path.join("data", "forms", form_id, "form.json")),
                     "backup_dir": child_path,
                     "notifies_active_form": True,
                 }

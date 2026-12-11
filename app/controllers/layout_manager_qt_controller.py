@@ -70,10 +70,11 @@ class LayoutManagerQtController:
         self._redo_stack = []
 
         if not self.current_config:
-            self.current_config, self.current_source_path, self.current_form_info = self.model.load_current_config()
+            self.current_config, self.current_source_path, loaded_form_info = self.model.load_current_config()
+            self.current_form_info = dict(loaded_form_info) if isinstance(loaded_form_info, dict) else {}
             self.current_editor_text = self.model.load_current_text()
-            self.guardrails = self.model.build_editor_guardrails(self.current_config)
-            self.protected_row_field_lookup = self.model.get_protected_row_field_lookup(self.current_config)
+            self.guardrails = self.model.build_editor_guardrails(self.current_config) if self.current_config else {}
+            self.protected_row_field_lookup = self.model.get_protected_row_field_lookup(self.current_config) if self.current_config else {}
         else:
             self.current_editor_text = self.model.serialize_config(self.current_config)
 
@@ -1615,8 +1616,14 @@ class LayoutManagerQtController:
                 try:
                     config, source_path, loaded_form_info = self.model.load_current_config()
                     editor_text = self.model.load_current_text()
-                    self.set_loaded_form_state(config, source_path, loaded_form_info)
-                except ValueError as exc:
+                    if isinstance(loaded_form_info, dict) and config:
+                        self.set_loaded_form_state(config, source_path, loaded_form_info)
+                    else:
+                        self.current_config = {}
+                        self.current_source_path = ""
+                        self.current_form_info = {}
+                        self.selected_form_id = ""
+                except (ValueError, FileNotFoundError) as exc:
                     load_error = str(exc)
                     try:
                         editor_text = self.model.load_current_text()
@@ -1650,6 +1657,19 @@ class LayoutManagerQtController:
                 self._emit_host_toast(action_message, bootstyle="success")
 
         self._run_busy_action(f"Deleting form '{form_name}'...", _execute)
+
+    def restore_builtin_forms(self):
+        result = self.model.restore_builtin_forms()
+        config, source_path, loaded_form_info = self.model.load_current_config()
+        editor_text = self.model.load_current_text()
+        if isinstance(loaded_form_info, dict) and config:
+            self.set_loaded_form_state(config, source_path, loaded_form_info)
+        self.refresh_forms()
+        self.refresh_view(reason="Restored packaged forms", editor_text_override=editor_text)
+        self.mark_clean("Restored packaged default forms.")
+        if self.embedded and self.dispatcher is not None:
+            self.dispatcher.notify_active_form_changed(source_instance=self, active_form_info=self.current_form_info)
+        return result
 
     def migrate_forms_storage(self):
         if not self.view.confirm(

@@ -652,9 +652,17 @@ class LayoutManagerQtView(QMainWindow):
         
         migrate_act = form_actions_menu.addAction("Migrate Stored Forms")
         migrate_act.triggered.connect(self.controller.migrate_forms_storage)
-        
+
+        restore_act = form_actions_menu.addAction("Restore Packaged Forms")
+        restore_act.triggered.connect(self.controller.restore_builtin_forms)
+
         form_actions_btn.setMenu(form_actions_menu)
         form_manage_row.addWidget(form_actions_btn)
+
+        self.restore_packaged_forms_button = QPushButton("Restore Packaged Forms")
+        self.restore_packaged_forms_button.setAccessibleName("Restore Packaged Forms")
+        self.restore_packaged_forms_button.clicked.connect(self.controller.restore_builtin_forms)
+        form_manage_row.addWidget(self.restore_packaged_forms_button)
 
         editor_group = QGroupBox("Editor")
         action_row = QHBoxLayout(editor_group)
@@ -2677,18 +2685,7 @@ class LayoutManagerQtView(QMainWindow):
         if bindings:
             return bindings
 
-        return [
-            {
-                "section_name": "Production",
-                "fields_key": "production_row_fields",
-                "mapping_key": "production_mapping",
-            },
-            {
-                "section_name": "Downtime",
-                "fields_key": "downtime_row_fields",
-                "mapping_key": "downtime_mapping",
-            },
-        ]
+        return []
 
     def _refresh_repeating_section_selectors(self, config):
         current_row_section = str(self.row_section_combo.currentData() or "").strip()

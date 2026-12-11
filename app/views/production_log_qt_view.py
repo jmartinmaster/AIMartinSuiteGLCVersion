@@ -233,20 +233,50 @@ class ProductionLogQtView(QMainWindow):
 
         self._build_dynamic_sections(content_layout)
 
+        self.empty_state_group = QGroupBox("No Forms Available", scroll_content)
+        empty_layout = QVBoxLayout(self.empty_state_group)
+        empty_layout.setContentsMargins(16, 16, 16, 16)
+        empty_layout.setSpacing(10)
+        empty_msg = QLabel(
+            "There are currently no active forms available to load. "
+            "Open Layout Manager to create a custom form, or restore the packaged default forms."
+        )
+        empty_msg.setWordWrap(True)
+        empty_layout.addWidget(empty_msg)
+        empty_btn_row = QHBoxLayout()
+        self.open_layout_manager_btn = QPushButton("Open Layout Manager", self.empty_state_group)
+        self.open_layout_manager_btn.setAccessibleName("Open Layout Manager")
+        self.open_layout_manager_btn.clicked.connect(self.controller.open_layout_manager_from_empty_state)
+        self.restore_default_forms_btn = QPushButton("Restore Default Forms", self.empty_state_group)
+        self.restore_default_forms_btn.setAccessibleName("Restore Default Forms")
+        self.restore_default_forms_btn.clicked.connect(self.controller.restore_default_forms_from_empty_state)
+        empty_btn_row.addWidget(self.open_layout_manager_btn)
+        empty_btn_row.addWidget(self.restore_default_forms_btn)
+        empty_btn_row.addStretch(1)
+        empty_layout.addLayout(empty_btn_row)
+        self.empty_state_group.hide()
+        content_layout.addWidget(self.empty_state_group)
+
         self.draft_status_label = QLabel("Drafts: 0 | Recovery: 0 | Latest: None")
         self.draft_status_label.setObjectName("mutedLabel")
         content_layout.addWidget(self.draft_status_label)
 
-        metrics_layout = QHBoxLayout()
+        self.metrics_container = QWidget(scroll_content)
+        metrics_layout = QHBoxLayout(self.metrics_container)
+        metrics_layout.setContentsMargins(0, 0, 0, 0)
+        metrics_layout.setSpacing(16)
+        self.metrics_layout = metrics_layout
         self.efficiency_label = QLabel("EFF%: 0.00")
         self.ghost_label = QLabel("Ghost Time: 0 min")
+        self.custom_metric_labels = {}
         metrics_layout.addWidget(self.efficiency_label)
         metrics_layout.addWidget(self.ghost_label)
         metrics_layout.addStretch(1)
-        content_layout.addLayout(metrics_layout)
+        content_layout.addWidget(self.metrics_container)
 
         content_layout.addStretch(1)
-        content_layout.addWidget(self._build_action_panel(scroll_content))
+        self.action_panel = self._build_action_panel(scroll_content)
+        content_layout.addWidget(self.action_panel)
         scroll_area.setWidget(scroll_content)
 
         self.setCentralWidget(central_widget)
@@ -492,11 +522,13 @@ class ProductionLogQtView(QMainWindow):
             action_panel,
         )
 
+        self.calculate_button = self._create_action_button("Calculate", self.controller.calculate_metrics)
+        self.balance_downtime_button = self._create_action_button("Balance Downtime", self.controller.balance_downtime_to_shift)
         tools_group = self._build_action_group(
             "Calculations & Tools",
             [
-                self._create_action_button("Calculate", self.controller.calculate_metrics),
-                self._create_action_button("Balance Downtime", self.controller.balance_downtime_to_shift),
+                self.calculate_button,
+                self.balance_downtime_button,
             ],
             action_panel,
         )
@@ -1254,6 +1286,65 @@ class ProductionLogQtView(QMainWindow):
     def set_metrics(self, efficiency, ghost_minutes):
         self.efficiency_label.setText(f"EFF%: {float(efficiency):.2f}")
         self.ghost_label.setText(f"Ghost Time: {int(ghost_minutes)} min")
+
+    def set_empty_state(self, is_empty):
+        empty = bool(is_empty)
+        self.empty_state_group.setVisible(empty)
+        self.draft_status_label.setVisible(not empty)
+        self.action_panel.setVisible(not empty)
+        if empty:
+            self.metrics_container.setVisible(False)
+            self.form_name_label.setText("Active Form: None")
+
+    def apply_form_feature_visibility(self, sections, layout_config=None, calculation_settings=None):
+        section_list = sections if isinstance(sections, list) else []
+        config = layout_config if isinstance(layout_config, dict) else {}
+        calc = calculation_settings if isinstance(calculation_settings, dict) else {}
+
+        profiles = {
+            str(s.get("behavior_profile") or s.get("id") or "").strip().lower()
+            for s in section_list
+            if isinstance(s, dict)
+        }
+        has_production = "production" in profiles
+        has_downtime = "downtime" in profiles
+        has_triggers = bool(calc.get("triggers"))
+
+        # Clear any previously added custom metric labels
+        for lbl in list(self.custom_metric_labels.values()):
+            self.metrics_layout.removeWidget(lbl)
+            lbl.deleteLater()
+        self.custom_metric_labels = {}
+
+        declared_metrics = config.get("footer_metrics")
+        if isinstance(declared_metrics, list):
+            metric_ids = {str(m.get("id") or "").strip().lower() for m in declared_metrics if isinstance(m, dict)}
+            show_eff = "efficiency_pct" in metric_ids or "eff_pct" in metric_ids
+            show_ghost = "ghost_time" in metric_ids or "ghost_minutes" in metric_ids
+            for metric in declared_metrics:
+                if not isinstance(metric, dict):
+                    continue
+                m_id = str(metric.get("id") or "").strip().lower()
+                if m_id in {"efficiency_pct", "eff_pct", "ghost_time", "ghost_minutes", ""}:
+                    continue
+                m_label = str(metric.get("label") or m_id.replace("_", " ").title()).strip()
+                m_default = str(metric.get("default") or "0").strip()
+                lbl = QLabel(f"{m_label}: {m_default}", self.metrics_container)
+                self.metrics_layout.insertWidget(max(0, self.metrics_layout.count() - 1), lbl)
+                self.custom_metric_labels[m_id] = lbl
+        else:
+            show_eff = has_production
+            show_ghost = has_production or has_downtime
+
+        self.efficiency_label.setVisible(show_eff)
+        self.ghost_label.setVisible(show_ghost)
+        self.metrics_container.setVisible(bool(show_eff or show_ghost or self.custom_metric_labels))
+
+        show_balance = has_downtime
+        show_calculate = has_production or has_downtime or has_triggers
+        self.balance_downtime_button.setVisible(show_balance)
+        self.calculate_button.setVisible(show_calculate)
+        self.tools_group.setVisible(bool(show_balance or show_calculate))
 
     def _collect_rows(self, table, field_configs):
         if table is None:

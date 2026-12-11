@@ -23,12 +23,15 @@ from app.downtime_codes import get_code_options
 from app.external_data_registry import ExternalDataRegistry
 from app.form_definition_registry import DEFAULT_FORM_ID, DEFAULT_FORM_NAME, FormDefinitionRegistry
 from app.persistence import write_json_with_backup
-from app.production_log_roles import HEADER_BLANK_IGNORE_ROLES, HEADER_DERIVED_ROLES, resolve_header_field_role, resolve_row_field_role, normalize_role_name
+from app.production_log_roles import HEADER_BLANK_IGNORE_ROLES, HEADER_DERIVED_ROLES, REQUIRED_MAPPING_ROLES, resolve_header_field_role, resolve_row_field_role, normalize_role_name
+from app.safe_expression import SafeExpressionEvaluator
 from app.utils import ensure_external_directory, external_path
 from app.data_handler_service import DEFAULT_SHIFT_TIME_SETTINGS, DEFAULT_PRODUCTION_ROW_FIELDS, DEFAULT_DOWNTIME_ROW_FIELDS, DataHandlerService
 
 __module_name__ = "Form Loader"
-__version__ = "1.2.12"
+__version__ = "1.3.0"
+
+SAFE_EXPRESSION_EVALUATOR = SafeExpressionEvaluator()
 
 BALANCE_DOWNTIME_CAUSE = "Time Balance Adjustment"
 DEFAULT_GHOST_LABEL = "Ghost Time: 0 min"
@@ -120,10 +123,16 @@ class ProductionLogModel:
     def __init__(self, data_registry=None):
         self.data_registry = data_registry or ExternalDataRegistry()
         self.form_registry = FormDefinitionRegistry()
+        self.form_registry.ensure_legacy_forms_migrated()
         self.active_form_info = self.form_registry.get_active_form()
-        self.form_id = self.active_form_info.get("id", DEFAULT_FORM_ID)
-        self.form_name = self.active_form_info.get("name", DEFAULT_FORM_NAME)
-        self.config_path = self.active_form_info["load_path"]
+        if isinstance(self.active_form_info, dict):
+            self.form_id = self.active_form_info.get("id")
+            self.form_name = self.active_form_info.get("name", DEFAULT_FORM_NAME)
+            self.config_path = self.active_form_info.get("load_path")
+        else:
+            self.form_id = None
+            self.form_name = ""
+            self.config_path = None
         self.dt_codes = get_code_options()
         self.data_handler = DataHandlerService(form_id=self.form_id, data_registry=self.data_registry)
         self.settings = self.load_settings()
@@ -139,10 +148,12 @@ class ProductionLogModel:
         self.auto_save_interval = auto_save_minutes * 60000
 
     def get_active_form_info(self):
-        return dict(self.active_form_info)
+        return dict(self.active_form_info) if isinstance(self.active_form_info, dict) else None
 
     def get_active_form_name(self):
-        return str(self.active_form_info.get("name") or self.form_name or DEFAULT_FORM_NAME)
+        if isinstance(self.active_form_info, dict):
+            return str(self.active_form_info.get("name") or self.form_name or DEFAULT_FORM_NAME)
+        return str(self.form_name or "")
 
     def get_form_section_title(self, suffix_text):
         suffix = str(suffix_text or "").strip()
@@ -183,6 +194,9 @@ class ProductionLogModel:
         return self.form_registry.canonical_form_id(raw_form_id or DEFAULT_FORM_ID)
 
     def load_layout_config(self):
+        if not self.config_path or not os.path.exists(self.config_path):
+            self.layout_config = self._normalize_layout_config({})
+            return deepcopy(self.layout_config)
         with open(self.config_path, "r", encoding="utf-8") as handle:
             self.layout_config = self._normalize_layout_config(json.load(handle))
         return deepcopy(self.layout_config)
@@ -192,31 +206,25 @@ class ProductionLogModel:
         normalized["sections"] = self._normalize_sections(normalized)
         if "header_fields" in normalized:
             normalized["header_fields"] = self._normalize_header_field_configs(normalized.get("header_fields"))
-        
-        if "production_row_fields" not in normalized or not normalized["production_row_fields"]:
-            normalized["production_row_fields"] = deepcopy(DEFAULT_PRODUCTION_ROW_FIELDS)
-        else:
-            normalized["production_row_fields"] = self._merge_row_field_configs(
-                normalized.get("production_row_fields"),
-                DEFAULT_PRODUCTION_ROW_FIELDS,
-                "production",
-            )
-        if "downtime_row_fields" not in normalized or not normalized["downtime_row_fields"]:
-            normalized["downtime_row_fields"] = deepcopy(DEFAULT_DOWNTIME_ROW_FIELDS)
-        else:
-            normalized["downtime_row_fields"] = self._merge_row_field_configs(
-                normalized.get("downtime_row_fields"),
-                DEFAULT_DOWNTIME_ROW_FIELDS,
-                "downtime",
-            )
+
+        for section in normalized["sections"]:
+            fields_key = str(section.get("fields_key") or "").strip()
+            if not fields_key or fields_key not in normalized:
+                continue
+            section_type = str(section.get("section_type") or "single").strip().lower()
+            behavior_profile = str(section.get("behavior_profile") or section.get("id") or "").strip().lower()
+            if section_type == "repeating":
+                normalized[fields_key] = self._merge_row_field_configs(
+                    normalized.get(fields_key),
+                    [],
+                    behavior_profile,
+                )
         return normalized
 
     def _normalize_sections(self, config):
         raw_sections = config.get("sections") if isinstance(config, dict) else None
         if not isinstance(raw_sections, list):
             raw_sections = []
-        if not raw_sections:
-            raw_sections = deepcopy(DEFAULT_SECTIONS)
 
         normalized_sections = []
         seen_ids = set()
@@ -598,6 +606,13 @@ class ProductionLogModel:
         return lookup_key_role or "part_number"
 
     def get_header_override_field_config(self, config=None):
+        header_sec = self.get_routed_section_by_profile("header", config=config)
+        header_id = header_sec.get("id") or "header"
+        for field in self.get_section_field_configs(header_id, config=config):
+            if not isinstance(field, dict):
+                continue
+            if bool(field.get("override_toggle")) or bool(field.get("overrides_auto_fields")):
+                return deepcopy(field)
         return self.get_section_field_config_by_role("header", "header_override_toggle", config=config)
 
     def get_header_override_role(self, config=None):
@@ -611,6 +626,11 @@ class ProductionLogModel:
     def is_header_override_enabled(self, header_data, config=None):
         if not isinstance(header_data, dict):
             return False
+        field_config = self.get_header_override_field_config(config=config)
+        if isinstance(field_config, dict) and field_config.get("id"):
+            field_id = str(field_config["id"]).strip()
+            override_val = header_data.get(field_id, False)
+            return str(override_val).strip().lower() in ("true", "1", "yes", "on")
         override_val = self.get_header_value_by_role(
             header_data,
             "header_override_toggle",
@@ -683,7 +703,7 @@ class ProductionLogModel:
         config_data = config if isinstance(config, dict) else self.layout_config
         calculations = config_data.get("calculations") if isinstance(config_data.get("calculations"), dict) else {}
         companion_relative_path = str(calculations.get("companion_relative_path") or "").strip().replace("\\", "/")
-        if not companion_relative_path:
+        if not companion_relative_path and self.form_id:
             companion_relative_path = os.path.join("data", "forms", self.form_id, "calculations.json").replace("\\", "/")
         section_profiles = calculations.get("section_profiles") if isinstance(calculations.get("section_profiles"), list) else []
         return {
@@ -694,6 +714,13 @@ class ProductionLogModel:
     def _resolve_calculation_companion_paths(self, config=None):
         metadata = self._get_calculations_metadata(config=config)
         companion_relative_path = str(metadata.get("companion_relative_path") or "").strip().replace("\\", "/")
+        if not companion_relative_path or not self.form_id:
+            return {
+                "relative_path": "",
+                "path": None,
+                "backup_dir": None,
+                "section_profiles": metadata.get("section_profiles") or [],
+            }
         companion_path = external_path(companion_relative_path)
         backup_dir = ensure_external_directory(os.path.join("data", "backups", "form_calculations", self.form_id))
         return {
@@ -706,6 +733,8 @@ class ProductionLogModel:
     def load_calculation_settings(self, config=None):
         companion_info = self._resolve_calculation_companion_paths(config=config)
         companion_path = companion_info["path"]
+        if not companion_path:
+            return self.normalize_calculation_settings({})
         payload = None
         if os.path.exists(companion_path):
             try:
@@ -851,7 +880,194 @@ class ProductionLogModel:
             if formula_name not in normalized_formulas:
                 normalized_formulas[formula_name] = str(custom_formula or "").strip()
         normalized_settings["formulas"] = normalized_formulas
+
+        raw_triggers = raw_settings.get("triggers") if isinstance(raw_settings.get("triggers"), list) else []
+        normalized_triggers = []
+        for idx, raw_trigger in enumerate(raw_triggers):
+            if not isinstance(raw_trigger, dict):
+                continue
+            formula_text = str(raw_trigger.get("formula") or "").strip()
+            target_field = str(raw_trigger.get("target_field") or "").strip()
+            if not formula_text or not target_field:
+                continue
+            on_field_change = str(raw_trigger.get("on_field_change") or "").strip()
+            raw_sources = raw_trigger.get("source_fields")
+            source_fields = [
+                str(s).strip()
+                for s in (raw_sources if isinstance(raw_sources, list) else [])
+                if str(s or "").strip()
+            ]
+            if on_field_change and on_field_change != "*" and on_field_change not in source_fields:
+                source_fields.insert(0, on_field_change)
+            normalized_triggers.append(
+                {
+                    "id": str(raw_trigger.get("id") or f"trigger_{idx + 1}").strip(),
+                    "on_field_change": on_field_change or (source_fields[0] if source_fields else "*"),
+                    "source_fields": source_fields,
+                    "formula": formula_text,
+                    "target_field": target_field,
+                    "skip_when_override": bool(raw_trigger.get("skip_when_override", False)),
+                }
+            )
+        normalized_settings["triggers"] = normalized_triggers
         return normalized_settings
+
+    def load_form_lookups(self, form_id=None):
+        target_form_id = form_id or self.form_id
+        if not target_form_id:
+            return {}
+        package_paths = self.form_registry.get_package_paths(target_form_id)
+        lookups_path = package_paths.get("lookups_path")
+        if lookups_path and os.path.exists(lookups_path):
+            try:
+                with open(lookups_path, "r", encoding="utf-8") as handle:
+                    payload = json.load(handle)
+                if isinstance(payload, dict):
+                    return payload
+            except Exception:
+                pass
+        return {}
+
+    def resolve_lookup_table(self, table_name, form_id=None):
+        """Resolve a lookup table from form-local lookups.json first, then global registries."""
+        normalized_name = str(table_name or "").strip().lower()
+        if not normalized_name:
+            return {}
+
+        local_lookups = self.load_form_lookups(form_id=form_id)
+        if normalized_name in local_lookups and isinstance(local_lookups[normalized_name], (dict, list)):
+            return deepcopy(local_lookups[normalized_name])
+        if table_name in local_lookups and isinstance(local_lookups[table_name], (dict, list)):
+            return deepcopy(local_lookups[table_name])
+
+        if normalized_name in {"rates", "part_rates"}:
+            return self.load_rates_data()
+
+        if normalized_name in {"downtime_codes", "dt_codes"}:
+            from app.downtime_codes import load_code_map
+
+            return load_code_map()
+
+        global_lookup_path = external_path(os.path.join("data", "config", "lookups", f"{normalized_name}.json"))
+        if os.path.exists(global_lookup_path):
+            try:
+                with open(global_lookup_path, "r", encoding="utf-8") as handle:
+                    payload = json.load(handle)
+                if isinstance(payload, (dict, list)):
+                    return payload
+            except Exception:
+                pass
+        return {}
+
+    def lookup_value(self, table_name, key, form_id=None, default=None):
+        table = self.resolve_lookup_table(table_name, form_id=form_id)
+        if isinstance(table, dict):
+            key_text = str(key or "").strip()
+            if key_text in table:
+                return table[key_text]
+            for k, v in table.items():
+                if str(k).strip().lower() == key_text.lower():
+                    return v
+        return default
+
+    def load_shift_config(self, form_id=None):
+        target_form_id = form_id or self.form_id
+        if target_form_id:
+            package_paths = self.form_registry.get_package_paths(target_form_id)
+            shift_path = package_paths.get("shift_config_path")
+            if shift_path and os.path.exists(shift_path):
+                try:
+                    with open(shift_path, "r", encoding="utf-8") as handle:
+                        payload = json.load(handle)
+                    if isinstance(payload, dict):
+                        return payload
+                except Exception:
+                    pass
+
+        # Fallback: extract shift_* keys from active calculation settings for legacy forms
+        calc = self.calculation_settings if isinstance(getattr(self, "calculation_settings", None), dict) else {}
+        extracted = {
+            k: v
+            for k, v in calc.items()
+            if str(k).startswith("shift_") and (str(k).endswith("_anchor_mode") or str(k).endswith("_reference_time"))
+        }
+        return extracted
+
+    def save_shift_config(self, shift_config, form_id=None):
+        target_form_id = form_id or self.form_id
+        if not target_form_id:
+            raise ValueError("Cannot save shift_config.json without an active form.")
+        package_paths = self.form_registry.get_package_paths(target_form_id)
+        shift_path = package_paths["shift_config_path"]
+        os.makedirs(os.path.dirname(shift_path), exist_ok=True)
+        payload = dict(shift_config) if isinstance(shift_config, dict) else {}
+        return write_json_with_backup(
+            shift_path,
+            payload,
+            backup_dir=ensure_external_directory(os.path.join("data", "backups", "form_calculations", target_form_id)),
+            keep_count=12,
+        )
+
+    def evaluate_field_triggers(
+        self,
+        changed_field_id,
+        header_data,
+        section_rows=None,
+        calculation_settings=None,
+        shift_config=None,
+        config=None,
+    ):
+        """Evaluate declarative triggers in calculations.json matching changed_field_id (or '*')."""
+        calc_settings = (
+            calculation_settings
+            if isinstance(calculation_settings, dict)
+            else (self.calculation_settings if isinstance(getattr(self, "calculation_settings", None), dict) else {})
+        )
+        triggers = calc_settings.get("triggers") if isinstance(calc_settings.get("triggers"), list) else []
+        if not triggers:
+            return {}
+
+        header_context = dict(header_data) if isinstance(header_data, dict) else {}
+        is_override = self.is_header_override_enabled(header_context, config=config)
+        resolved_shift_config = shift_config if isinstance(shift_config, dict) else self.load_shift_config()
+        changed_key = str(changed_field_id or "").strip()
+        updates = {}
+
+        for trigger in triggers:
+            if not isinstance(trigger, dict):
+                continue
+            on_change = str(trigger.get("on_field_change") or "").strip()
+            source_fields = [str(s).strip() for s in (trigger.get("source_fields") or []) if str(s or "").strip()]
+            matches = (
+                changed_key == "*"
+                or on_change == "*"
+                or (changed_key and changed_key == on_change)
+                or (changed_key and changed_key in source_fields)
+            )
+            if not matches:
+                continue
+            if bool(trigger.get("skip_when_override", False)) and is_override:
+                continue
+
+            formula_text = str(trigger.get("formula") or "").strip()
+            target_field = str(trigger.get("target_field") or "").strip()
+            if not formula_text or not target_field:
+                continue
+
+            try:
+                result = SAFE_EXPRESSION_EVALUATOR.evaluate_with_standard_helpers(
+                    formula_text,
+                    names=header_context,
+                    shift_config=resolved_shift_config,
+                    section_rows=section_rows if isinstance(section_rows, dict) else {},
+                )
+            except Exception:
+                continue
+
+            updates[target_field] = result
+            header_context[target_field] = result
+
+        return updates
 
     def get_display_target(self, key_name, default_value=""):
         display_targets = self.calculation_settings.get("display_targets") if isinstance(self.calculation_settings, dict) else {}

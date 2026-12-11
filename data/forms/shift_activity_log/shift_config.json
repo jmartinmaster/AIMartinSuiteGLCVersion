@@ -1,0 +1,8 @@
+{
+    "shift_1_anchor_mode": "start",
+    "shift_1_reference_time": "0600",
+    "shift_2_anchor_mode": "midpoint",
+    "shift_2_reference_time": "1800",
+    "shift_3_anchor_mode": "end",
+    "shift_3_reference_time": "0600"
+}

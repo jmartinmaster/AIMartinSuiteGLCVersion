@@ -1,0 +1,122 @@
+{
+    "_license": "Production Logging Center (GLC Edition) - Copyright (C) 2026 Jamie Martin. Licensed under GNU GPLv3.",
+    "form_name": "Shift Activity Log",
+    "description": "Generic shift activity log with operator details and timestamped activity rows.",
+    "template_path": "",
+    "export_prefix": "Shift Activity Log",
+    "template": {
+        "sheet_name": "Shift Activity Log"
+    },
+    "sections": [
+        {
+            "id": "header",
+            "name": "Shift Summary",
+            "section_type": "single",
+            "behavior_profile": "header",
+            "fields_key": "header_fields"
+        },
+        {
+            "id": "activities",
+            "name": "Activity Entries",
+            "section_type": "repeating",
+            "behavior_profile": "generic",
+            "fields_key": "activity_row_fields",
+            "mapping_key": "activity_mapping",
+            "default_max_rows": 30
+        }
+    ],
+    "header_fields": [
+        {
+            "id": "date",
+            "label": "Date",
+            "row": "0",
+            "col": "0",
+            "cell": "B2",
+            "width": "12",
+            "role": "log_date",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        },
+        {
+            "id": "shift",
+            "label": "Shift",
+            "row": "0",
+            "col": "2",
+            "cell": "D2",
+            "width": "10",
+            "role": "shift_number",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "combobox",
+            "values": ["1", "2", "3"]
+        },
+        {
+            "id": "operator",
+            "label": "Operator",
+            "row": "1",
+            "col": "0",
+            "cell": "B3",
+            "width": "16",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        },
+        {
+            "id": "area",
+            "label": "Area / Line",
+            "row": "1",
+            "col": "2",
+            "cell": "D3",
+            "width": "16",
+            "import_enabled": true,
+            "export_enabled": true,
+            "widget": "entry"
+        }
+    ],
+    "activity_row_fields": [
+        {
+            "id": "time_stamp",
+            "label": "Time",
+            "widget": "entry",
+            "width": "10",
+            "user_input": true
+        },
+        {
+            "id": "category",
+            "label": "Category",
+            "widget": "entry",
+            "width": "14",
+            "user_input": true
+        },
+        {
+            "id": "description",
+            "label": "Activity Description",
+            "widget": "entry",
+            "width": "32",
+            "user_input": true
+        },
+        {
+            "id": "status",
+            "label": "Status",
+            "widget": "combobox",
+            "width": "12",
+            "values": ["Open", "In Progress", "Complete"],
+            "user_input": true
+        }
+    ],
+    "activity_mapping": {
+        "start_row": 6,
+        "max_rows": 30,
+        "columns": {
+            "time_stamp": {"column": "A", "import_enabled": true, "export_enabled": true},
+            "category": {"column": "B", "import_enabled": true, "export_enabled": true},
+            "description": {"column": "C", "import_enabled": true, "export_enabled": true},
+            "status": {"column": "D", "import_enabled": true, "export_enabled": true}
+        }
+    },
+    "calculations": {
+        "companion_relative_path": "data/forms/shift_activity_log/calculations.json",
+        "section_profiles": []
+    }
+}

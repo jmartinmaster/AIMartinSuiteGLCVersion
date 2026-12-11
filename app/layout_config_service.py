@@ -22,13 +22,14 @@ from app.persistence import write_json_with_backup, write_text_with_backup
 
 
 __module_name__ = "Layout Config Service"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 class LayoutConfigService:
     def __init__(self):
         self.data_registry = ExternalDataRegistry()
         self.registry = FormDefinitionRegistry()
+        self.registry.ensure_legacy_forms_migrated()
         self.local_config = self.data_registry.resolve_write_path("layout_config")
         self.internal_config = self.data_registry.resolve_resource_path("layout_config") or self.data_registry.resolve_read_path("layout_config")
         self.active_form_info = None
@@ -38,18 +39,34 @@ class LayoutConfigService:
 
     def _refresh_active_form_info(self):
         self.active_form_info = self.registry.get_active_form()
-        self.config_path = self.active_form_info["load_path"]
-        self.save_path = self.active_form_info["save_path"]
+        if isinstance(self.active_form_info, dict):
+            self.config_path = self.active_form_info.get("load_path")
+            self.save_path = self.active_form_info.get("save_path")
+        else:
+            self.config_path = None
+            self.save_path = None
         return self.active_form_info
 
     def get_active_form_info(self):
-        return dict(self._refresh_active_form_info())
+        active = self._refresh_active_form_info()
+        return dict(active) if isinstance(active, dict) else None
 
     def get_form_info(self, form_id):
-        return dict(self.registry.get_form(form_id))
+        info = self.registry.get_form(form_id)
+        return dict(info) if isinstance(info, dict) else None
 
     def list_forms(self):
         return self.registry.list_forms()
+
+    def restore_builtin_forms(self, form_ids=None):
+        result = self.registry.restore_builtin_forms(form_ids=form_ids)
+        self._refresh_active_form_info()
+        return result
+
+    def migrate_legacy_forms(self):
+        result = self.registry.migrate_legacy_forms()
+        self._refresh_active_form_info()
+        return result
 
     def activate_form(self, form_id):
         form_info = self.registry.activate_form(form_id)
@@ -86,12 +103,16 @@ class LayoutConfigService:
 
     def load_current(self):
         self._refresh_active_form_info()
+        if not self.config_path:
+            return None, None
         if not os.path.exists(self.config_path):
             raise FileNotFoundError(f"Layout config was not found: {self.config_path}")
         return self.read_config(self.config_path), self.config_path
 
     def load_form(self, form_id=None, form_info=None):
         resolved_form_info = dict(form_info) if isinstance(form_info, dict) else self.get_form_info(form_id)
+        if not isinstance(resolved_form_info, dict):
+            raise FileNotFoundError("No active form definition is available.")
         load_path = resolved_form_info["load_path"]
         if not os.path.exists(load_path):
             raise FileNotFoundError(f"Layout config was not found: {load_path}")
@@ -101,6 +122,8 @@ class LayoutConfigService:
 
     def load_form_text(self, form_id=None, form_info=None):
         resolved_form_info = dict(form_info) if isinstance(form_info, dict) else self.get_form_info(form_id)
+        if not isinstance(resolved_form_info, dict):
+            raise FileNotFoundError("No active form definition is available.")
         load_path = resolved_form_info["load_path"]
         if not os.path.exists(load_path):
             raise FileNotFoundError(f"Layout config was not found: {load_path}")

@@ -345,7 +345,16 @@ class ProductionLogCalculationsModel:
         return self.production_log_model.normalize_calculation_settings(payload)
 
     def update_settings(self, payload):
-        self.settings = self.normalize_settings(self.inflate_form_values(payload))
+        merged = deepcopy(self.settings) if isinstance(self.settings, dict) else {}
+        inflated = self.inflate_form_values(payload)
+        for key, value in inflated.items():
+            if isinstance(value, dict) and isinstance(merged.get(key), dict):
+                nested = deepcopy(merged[key])
+                nested.update(value)
+                merged[key] = nested
+            else:
+                merged[key] = value
+        self.settings = self.normalize_settings(merged)
         return self.get_settings_copy()
 
     def load_settings_file(self):
@@ -363,6 +372,20 @@ class ProductionLogCalculationsModel:
         )
         self.settings_path = companion_info.get("path")
         return backup_info
+
+    def load_shift_config(self):
+        return self.production_log_model.load_shift_config()
+
+    def save_shift_config(self, shift_config):
+        return self.production_log_model.save_shift_config(shift_config)
+
+    def get_triggers(self):
+        return deepcopy(self.settings.get("triggers", []))
+
+    def save_triggers(self, triggers):
+        self.settings["triggers"] = deepcopy(triggers) if isinstance(triggers, list) else []
+        self.settings = self.normalize_settings(self.settings)
+        return self.save_settings_with_backup()
 
     def _resolve_path_value(self, payload, path):
         current = payload

@@ -201,10 +201,15 @@ class DataHandlerService:
     def __init__(self, form_id=None, data_registry=None):
         self.data_registry = data_registry or ExternalDataRegistry()
         self.form_registry = FormDefinitionRegistry()
-        self.form_info = self.form_registry.get_form(form_id)
-        self.config_path = self.form_info["load_path"]
-        with open(self.config_path, "r", encoding="utf-8") as handle:
-            self.config = self._normalize_layout_config(json.load(handle))
+        self.form_registry.ensure_legacy_forms_migrated()
+        self.form_info = self.form_registry.get_form(form_id) if form_id else self.form_registry.get_active_form()
+        if isinstance(self.form_info, dict) and self.form_info.get("load_path") and os.path.exists(self.form_info["load_path"]):
+            self.config_path = self.form_info["load_path"]
+            with open(self.config_path, "r", encoding="utf-8") as handle:
+                self.config = self._normalize_layout_config(json.load(handle))
+        else:
+            self.config_path = None
+            self.config = self._normalize_layout_config({})
         self.header_section_id = self._resolve_section_id_by_profile("header", fallback="header")
         self.production_section_id = self._resolve_section_id_by_profile("production", fallback="production")
         self.downtime_section_id = self._resolve_section_id_by_profile("downtime", fallback="downtime")
@@ -235,11 +240,6 @@ class DataHandlerService:
             form_name = (self.form_info.get("name") or self.form_info.get("id") or "Form") if isinstance(self.form_info, dict) else "Form"
             normalized["export_prefix"] = str(form_name).strip()
 
-        if "production_row_fields" not in normalized or not normalized["production_row_fields"]:
-            normalized["production_row_fields"] = deepcopy(DEFAULT_PRODUCTION_ROW_FIELDS)
-        if "downtime_row_fields" not in normalized or not normalized["downtime_row_fields"]:
-            normalized["downtime_row_fields"] = deepcopy(DEFAULT_DOWNTIME_ROW_FIELDS)
-
         for section in normalized["sections"]:
             fields_key = str(section.get("fields_key") or "").strip()
             if not fields_key:
@@ -259,8 +259,6 @@ class DataHandlerService:
         raw_sections = config.get("sections") if isinstance(config, dict) else None
         if not isinstance(raw_sections, list):
             raw_sections = []
-        if not raw_sections:
-            raw_sections = [dict(section) for section in DEFAULT_SECTIONS]
 
         normalized_sections = []
         seen_ids = set()
@@ -639,8 +637,24 @@ class DataHandlerService:
             return text
         return parsed.strftime("%m/%d/%Y")
 
+    def load_form_shift_config(self):
+        if isinstance(self.form_info, dict):
+            shift_path = self.form_info.get("shift_config_path")
+            if shift_path and os.path.exists(shift_path):
+                try:
+                    with open(shift_path, "r", encoding="utf-8") as handle:
+                        payload = json.load(handle)
+                    if isinstance(payload, dict):
+                        return payload
+                except Exception:
+                    pass
+        return {}
+
     def _normalize_calculation_settings(self, calculation_settings=None):
         settings = dict(DEFAULT_SHIFT_TIME_SETTINGS)
+        shift_cfg = self.load_form_shift_config()
+        if shift_cfg:
+            settings.update(shift_cfg)
         if isinstance(calculation_settings, dict):
             settings.update(calculation_settings)
         return settings
@@ -1293,14 +1307,51 @@ class DataHandlerService:
             return resolved_path
         return None
 
+    def _resolve_export_sheet_name(self):
+        template_block = self.config.get("template") if isinstance(self.config.get("template"), dict) else {}
+        candidates = [
+            template_block.get("sheet_name"),
+            self.config.get("sheet_name"),
+            self.config.get("form_name"),
+            self.form_info.get("name") if isinstance(self.form_info, dict) else None,
+            self.config.get("export_prefix"),
+            "Form",
+        ]
+        raw_name = ""
+        for candidate in candidates:
+            text = str(candidate or "").strip()
+            if text:
+                raw_name = text
+                break
+        sanitized = re.sub(r"[:\\/?*\[\]]", "_", raw_name or "Form").strip() or "Form"
+        return sanitized[:31]
+
+    def get_repeating_section_ids(self):
+        section_ids = []
+        seen = set()
+        for section in self.config.get("sections", []):
+            if not isinstance(section, dict):
+                continue
+            if str(section.get("section_type") or "single").strip().lower() != "repeating":
+                continue
+            sec_id = str(section.get("id") or "").strip().lower()
+            if sec_id and sec_id not in seen:
+                section_ids.append(sec_id)
+                seen.add(sec_id)
+        return section_ids
+
     def _create_export_workbook(self, target_path):
         template_path = self._resolve_export_template_path()
+        if not template_path and isinstance(self.form_info, dict):
+            pkg_template = self.form_info.get("template_path")
+            if pkg_template and os.path.exists(pkg_template):
+                template_path = pkg_template
         if template_path:
             shutil.copy(template_path, target_path)
             workbook = openpyxl.load_workbook(target_path)
         else:
             workbook = openpyxl.Workbook()
-            workbook.active.title = "Production Log"
+            workbook.active.title = self._resolve_export_sheet_name()
         return workbook
 
     def export_to_template(self, ui_data, shift, date_str, calculation_settings=None, target_path_override=None):
@@ -1309,15 +1360,17 @@ class DataHandlerService:
         if target_path_override:
             target_path = target_path_override
         else:
-            clean_date = date_str.replace("/", "")
-            form_name = self.form_info.get("name", "Disamatic Production Sheet") if isinstance(self.form_info, dict) else "Disamatic Production Sheet"
+            clean_date = str(date_str or "").replace("/", "")
+            form_name = self.form_info.get("name", "Form") if isinstance(self.form_info, dict) else "Form"
             export_prefix = str(self.config.get("export_prefix", form_name) or form_name).strip()
             if not export_prefix:
                 export_prefix = form_name
-            filename = f"{export_prefix} {shift}{clean_date}.xlsx"
+            suffix = f"{shift}{clean_date}".strip()
+            filename = f"{export_prefix} {suffix}.xlsx" if suffix else f"{export_prefix}.xlsx"
             target_path = os.path.join(self.get_export_directory(date_str), filename)
         wb = self._create_export_workbook(target_path)
-        ws = wb.active
+        sheet_name = self._resolve_export_sheet_name()
+        ws = wb[sheet_name] if sheet_name in wb.sheetnames else wb.active
         for field in self.get_header_fields():
             cell_coord = field.get("cell")
             header_payload = ui_data.get(self.header_section_id, ui_data.get("header", {}))
@@ -1346,7 +1399,7 @@ class DataHandlerService:
                 else:
                     cell.value = val
 
-        for section_name in self.get_routed_repeating_section_profiles():
+        for section_name in self.get_repeating_section_ids():
             mapping = self.get_row_mapping_config(section_name)
             start_row = mapping["start_row"]
             columns = mapping["columns"]
@@ -1379,13 +1432,17 @@ class DataHandlerService:
         self.collect_unsupported_profile_warnings("import")
         workbook = openpyxl.load_workbook(file_path, data_only=True)
         formula_workbook = openpyxl.load_workbook(file_path, data_only=False)
-        worksheet = workbook.active
-        formula_worksheet = formula_workbook.active
+        sheet_name = self._resolve_export_sheet_name()
+        worksheet = workbook[sheet_name] if sheet_name in workbook.sheetnames else workbook.active
+        formula_worksheet = formula_workbook[sheet_name] if sheet_name in formula_workbook.sheetnames else formula_workbook.active
         formula_cache = {}
         data = {self.header_section_id: {}}
-        for section_name in self.get_routed_repeating_section_profiles():
+        repeating_section_ids = self.get_repeating_section_ids()
+        for section_name in repeating_section_ids:
             data[section_name] = []
-        for field in self.get_header_fields():
+        header_fields = self.get_header_fields()
+        declared_header_ids = {str(f.get("id") or "").strip() for f in header_fields if isinstance(f, dict)}
+        for field in header_fields:
             cell_coord = field.get("cell")
             if cell_coord and field.get("import_enabled", True):
                 value = worksheet[cell_coord].value
@@ -1393,24 +1450,13 @@ class DataHandlerService:
                     value = self.resolve_import_cell_value(formula_workbook, formula_worksheet, cell_coord, formula_cache)
                 number_format = formula_worksheet[cell_coord].number_format if cell_coord else None
                 data[self.header_section_id][field["id"]] = self.format_header_value(field["id"], value, number_format)
-        cast_date_field_id = self.get_header_field_id_by_role("cast_date", fallback_id="cast_date")
-        date_field_id = self.get_header_field_id_by_role("log_date", fallback_id="date")
-        if cast_date_field_id and not data[self.header_section_id].get(cast_date_field_id):
+        cast_date_field_id = self.get_header_field_id_by_role("cast_date", fallback_id=None)
+        date_field_id = self.get_header_field_id_by_role("log_date", fallback_id=None)
+        if cast_date_field_id and cast_date_field_id in declared_header_ids and not data[self.header_section_id].get(cast_date_field_id):
             data[self.header_section_id][cast_date_field_id] = self.compute_cast_date(data[self.header_section_id].get(date_field_id))
 
-        production_mapping = self.get_row_mapping_config(self.production_section_id)
-        if production_mapping["columns"]:
-            detected_columns = self.detect_production_columns(
-                formula_worksheet,
-                {field_id: config["column"] for field_id, config in production_mapping["columns"].items()},
-                production_mapping["start_row"],
-            )
-            for field_id, column_config in production_mapping["columns"].items():
-                if field_id in detected_columns:
-                    column_config["column"] = detected_columns[field_id]
-
-        for section_name in self.get_routed_repeating_section_profiles():
-            mapping = production_mapping if section_name == self.production_section_id else self.get_row_mapping_config(section_name)
+        for section_name in repeating_section_ids:
+            mapping = self.get_row_mapping_config(section_name)
             for index in range(mapping["max_rows"]):
                 row_idx = mapping["start_row"] + index
                 row_data = {}

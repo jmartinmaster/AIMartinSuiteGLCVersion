@@ -13,8 +13,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-__module_name__ = "Rate Manager"
-__version__ = "1.1.0"
+__module_name__ = "Global Registry Editor"
+__version__ = "2.0.0"
 
 
 def get_ui(parent, dispatcher):

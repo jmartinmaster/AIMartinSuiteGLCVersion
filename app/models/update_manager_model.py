@@ -1502,18 +1502,32 @@ class UpdateManagerModel:
         settings = self.load_settings()
         allow_unsigned = bool(settings.get("allow_unsigned_dev_updates", False))
         channel = str(settings.get("release_channel", "stable")).strip().lower()
+        manifest_candidates = ("manifest_dev.json", "manifest.json") if channel == "dev" else ("manifest.json",)
 
-        try:
-            manifest_text = fetch_remote_payload_text(remote_info, branch_name, "manifest.json", timeout=15)
-            manifest = json.loads(manifest_text)
-        except Exception as exc:
+        manifest = None
+        loaded_manifest_name = manifest_candidates[0]
+        last_exc = None
+        for candidate_name in manifest_candidates:
+            try:
+                manifest_text = fetch_remote_payload_text(remote_info, branch_name, candidate_name, timeout=15)
+                manifest = json.loads(manifest_text)
+                loaded_manifest_name = candidate_name
+                break
+            except Exception as exc:
+                last_exc = exc
+
+        if manifest is None:
             if allow_unsigned:
                 from app.security_audit import log_security_event
-                log_security_event("update_manifest_verify", "Remote manifest.json missing, but unsigned dev updates are allowed.", "success")
+                log_security_event(
+                    "update_manifest_verify",
+                    f"Remote {loaded_manifest_name} missing, but unsigned dev updates are allowed.",
+                    "success",
+                )
                 return None
             from app.security_audit import log_security_event
-            log_security_event("update_manifest_verify", f"Failed to load manifest.json: {exc}", "failure")
-            raise RuntimeError(f"Updates require a signed manifest.json. Error: {exc}")
+            log_security_event("update_manifest_verify", f"Failed to load {loaded_manifest_name}: {last_exc}", "failure")
+            raise RuntimeError(f"Updates require a signed {loaded_manifest_name}. Error: {last_exc}")
 
         if not allow_unsigned:
             from app.utils.crypto_utils import verify_manifest

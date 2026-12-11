@@ -1,10 +1,10 @@
-﻿# Decouple Digital Form Engine and Global Registry System Master Plan
+# Decouple Digital Form Engine and Global Registry System Master Plan
 
-> **Status**: 📋 In Progress / Ready for Execution  
-> **Target Version**: 2.6.0  
+> **Status**: ✅ Completed (Phases 1–8 Verified)  
+> **Target Version**: 2.5.8  
 > **Initiation Trigger Keyword**: `EXECUTE_DECOUPLE_FORM_ENGINE_PLAN`  
 > **Owner**: Core Architecture Team  
-> **Last Updated**: August 2026
+> **Last Updated**: December 11, 2026
 
 ---
 
@@ -59,7 +59,7 @@ graph TD
 
 ## Phased Execution Roadmap
 
-### Phase 1: Form Package Registry, Soft-Delete & Migration Engine
+### Phase 1: Form Package Registry, Soft-Delete & Migration Engine — ✅ Completed (2026-12-11)
 * **Goal**: Establish the `data/forms/<form_id>/` multi-file bundle standard and soft-delete/migration mechanics.
 * **Target Files**:
   * `app/form_definition_registry.py`
@@ -73,7 +73,7 @@ graph TD
 
 ---
 
-### Phase 2: Elimination of Implicit Default Injections
+### Phase 2: Elimination of Implicit Default Injections — ✅ Completed (2026-12-11)
 * **Goal**: Enforce zero-default rendering so forms only contain what is explicitly declared.
 * **Target Files**:
   * `app/models/production_log_model.py`
@@ -85,7 +85,7 @@ graph TD
 
 ---
 
-### Phase 3: Generic Event-Driven Calculations & Shift Module
+### Phase 3: Generic Event-Driven Calculations & Shift Module — ✅ Completed (2026-12-11)
 * **Goal**: Make formulas, derivations, and shift window calculations purely declarative.
 * **Target Files**:
   * `app/safe_expression.py`
@@ -99,7 +99,7 @@ graph TD
 
 ---
 
-### Phase 4: Dynamic UI Adaptation & Empty State in Form Loader
+### Phase 4: Dynamic UI Adaptation & Empty State in Form Loader — ✅ Completed (2026-12-11)
 * **Goal**: Allow Form Loader Qt view to render arbitrary section schemas and handle zero-form states without errors.
 * **Target Files**:
   * `app/views/production_log_qt_view.py`
@@ -112,7 +112,7 @@ graph TD
 
 ---
 
-### Phase 5: Global Registry Editor (Rate Manager Evolution)
+### Phase 5: Global Registry Editor (Rate Manager Evolution) — ✅ Completed (2026-12-11)
 * **Goal**: Expand Rate Manager into a full Global Registry Manager for shared application lookup tables.
 * **Target Files**:
   * `app/rate_manager.py`
@@ -129,7 +129,7 @@ graph TD
 
 ---
 
-### Phase 6: Layout Manager Authoring & Empty State Support
+### Phase 6: Layout Manager Authoring & Empty State Support — ✅ Completed (2026-12-11)
 * **Goal**: Enable authoring, previewing, and saving arbitrary form schemas without hardcoded section limits.
 * **Target Files**:
   * `app/models/layout_manager_model.py`
@@ -141,7 +141,7 @@ graph TD
 
 ---
 
-### Phase 7: Strict Config-Driven Workbook Importer & Exporter
+### Phase 7: Strict Config-Driven Workbook Importer & Exporter — ✅ Completed (2026-12-11)
 * **Goal**: Remove hardcoded sheet names and column keyword sniffing from Excel export/import.
 * **Target Files**:
   * `app/data_handler_service.py`
@@ -151,7 +151,7 @@ graph TD
 
 ---
 
-### Phase 8: Packaged Starter Forms & Automated Verification Suite
+### Phase 8: Packaged Starter Forms & Automated Verification Suite — ✅ Completed (2026-12-11)
 * **Goal**: Deliver standard bundled forms and complete unit/integration test coverage.
 * **Deliverables**:
   * Standard bundles:

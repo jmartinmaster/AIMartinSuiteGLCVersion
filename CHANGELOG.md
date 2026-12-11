@@ -4,6 +4,53 @@ This changelog tracks the main branch release line for Production Logging Center
 
 Version headings below are aligned to the current `2.x` release line used by Dispatcher Core. Earlier work has been grouped into practical release milestones so the shipped feature history is easier to follow without rewriting older module version markers.
 
+## [2.5.8] - 2026-12-11
+
+### Added
+
+- **Packaged Starter Form Bundles (Phase 8)**:
+  - Packaged 3 standard self-contained starter form bundles under `data/forms/`: `temp_form_title` (canonical GLC Production Log), `shift_activity_log` (Generic Shift Activity Log), and `inspection_checklist` (Generic Equipment / Safety Checklist).
+- **Strict Config-Driven Excel Import/Export (Phase 7)**:
+  - Updated `DataHandlerService.export_to_template()` and `import_from_excel()` to use config-driven sheet names (`template.sheet_name` / `form_name` / `export_prefix`), support package-local `template.xlsx`, and export/import all declared repeating sections directly by configured column mappings without heuristic column sniffing.
+
+- **Decoupled Form Package Registry (Phase 1)**:
+  - Added unified `data/forms/<form_id>/` bundle path resolution (`form.json`, `calculations.json`, `shift_config.json`, `lookups.json`, `template.xlsx`) in `app/form_definition_registry.py`.
+  - Added built-in form soft-deletion tracked via `hidden_builtin_forms` in `settings.json` and `restore_builtin_forms()` to restore hidden starter forms.
+  - Added `migrate_legacy_forms()` and automatic startup migration (`ensure_legacy_forms_migrated()`) to upgrade pre-2.5.8 single-file legacy form configs (including configs missing explicit `sections` or row fields) into multi-file bundles with timestamped backups under `data/backups/forms/migration_<timestamp>/`.
+  - Added graceful 0-form empty-state handling in `FormDefinitionRegistry`, `LayoutConfigService`, `DataHandlerService`, and `ProductionLogModel`.
+- **Declarative Event-Driven Calculations & Shift Module (Phase 3)**:
+  - Expanded `app/safe_expression.py` with `ast.IfExp` support and sandboxed standard helpers (`julian_day`, `shift_start`, `shift_end`, `sum_column`, `count_rows`, `avg_column`, `coalesce`, `if_else`, `format_minutes`).
+  - Added declarative `triggers` support in `calculations.json` and `ProductionLogModel.evaluate_field_triggers()` for event-driven field derivations.
+  - Added per-form `shift_config.json` load/save helpers (`load_shift_config`, `save_shift_config`) integrated into `DataHandlerService` shift window resolution.
+  - Decoupled `is_header_override_enabled()` to inspect dynamic field attributes (`override_toggle` / `overrides_auto_fields`) in addition to the `header_override_toggle` role.
+- **Dynamic Form Loader UI & 0-Form Empty State (Phase 4)**:
+  - Added an interactive **No Forms Available** onboarding panel in `app/views/production_log_qt_view.py` with **Open Layout Manager** and **Restore Default Forms** actions.
+  - Added `apply_form_feature_visibility()` so non-production forms hide `EFF%`, `Ghost Time`, `Balance Downtime`, and unused calculation controls, while supporting custom `footer_metrics` declarations.
+  - Added pluggable lookup resolution (`load_form_lookups`, `resolve_lookup_table`, `lookup_value`) in `app/models/production_log_model.py` checking form-local `lookups.json` first and global registries second.
+- **Global Registry Editor (Phase 5 — Rate Manager Evolution)**:
+  - Rebranded Rate Manager to **Global Registry Editor** (`[Global Application Registry]`) in `app/rate_manager.py`, `app/models/rate_manager_model.py`, `app/views/rate_manager_qt_view.py`, and `app/controllers/rate_manager_qt_controller.py`.
+  - Added multi-dataset switching across **Part Number Rates** (`rates.json`), **Downtime Codes**, and user-created **Custom Global Tables** (`data/config/lookups/*.json`) with full CRUD (Create/Delete Dataset, Add/Edit/Delete Entry, and key+value Search/Filter).
+- **Layout Manager Authoring, Form Wizard Sync & Empty State (Phase 6)**:
+  - Relaxed `LayoutManagerModel.validate_config()` to accept arbitrary single/repeating section combinations (`>= 1` field per section) and scoped `detect_missing_standard_fields()` strictly to behavior profiles declared in the form.
+  - Added 0-form empty-state safety across `LayoutConfigService`, `LayoutManagerModel`, and `LayoutManagerQtController`, plus a **Restore Packaged Forms** button/menu action in Layout Manager.
+  - Removed fabricated `production_row_fields`/`downtime_row_fields` fallbacks in `LayoutManagerQtView._build_repeating_section_bindings()`.
+  - Updated `FormWizardModel` with `load_blank()` and generic `"Form"` export prefix fallback; updated `FormDefinitionRegistry.duplicate_form()` to copy companion package files (`calculations.json`, `shift_config.json`, `lookups.json`, `template.xlsx`); fixed `ProductionLogCalculationsModel.update_settings()` so saving in Form Calculations preserves declarative `triggers`; updated `RecoveryViewerModel` archived restore paths to `data/forms/<form_id>/form.json`.
+- **Automated Decoupled Form Engine Test Suite**:
+  - Added `tests/test_decoupled_form_engine.py` covering bundle paths, soft-deletion/restoration, empty states, legacy migration, and zero-defaults loading.
+
+### Changed
+
+- **Signed Update Manifest Tooling & Verification (`#141`)**:
+  - Upgraded `scripts/generate_manifest.py` to generate, sign, and self-verify both `manifest.json` and `manifest_dev.json` (`--all` and `--verify-only`) using shared `app.update_integrity` hashes and resolving the Ed25519 signing key from `--key-file`, `MARTIN_MANIFEST_SIGNING_KEY`, or `.vault`.
+  - Updated `build.py` to resolve `.vault` as a signing-key fallback, auto-generate missing manifest files, sync manifest `version` with `launcher.py`, and verify Ed25519 signatures during build verification.
+  - Updated `UpdateManagerModel.verify_remote_manifest()` to fetch `manifest_dev.json` first when on the `dev` release channel (falling back to `manifest.json`).
+  - Updated Settings Manager's **Resolved Update Branch** display to show the full branch URL (`.../tree/Development` or `.../tree/main`) immediately when switching release channels.
+  - Bumped Dispatcher Core version in `launcher.py` to `2.5.8`.
+- **Eliminated Implicit Legacy Default Injections (Phase 2)**:
+  - Removed automatic fallback injection of `DEFAULT_PRODUCTION_ROW_FIELDS`, `DEFAULT_DOWNTIME_ROW_FIELDS`, and `DEFAULT_SECTIONS` in `app/data_handler_service.py`, `app/models/production_log_model.py`, and `app/models/layout_manager_model.py` so forms load strictly what their JSON schema declares.
+- **Test Isolation Fix**:
+  - Isolated `tests/test_header_override.py` from user runtime storage (`XDG_DATA_HOME` / `LOCALAPPDATA`) and modal vault notifications so all unit tests run deterministically offline.
+
 ## [2.4.5] - 2026-07-04
 
 ### Changed

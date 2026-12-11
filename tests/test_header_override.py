@@ -1,7 +1,10 @@
 import unittest
 from unittest import mock
 import os
+import shutil
+import tempfile
 
+from app import utils as path_utils
 from app.models.production_log_model import ProductionLogModel
 from app.data_handler_service import DataHandlerService
 from app.production_log_roles import (
@@ -12,6 +15,29 @@ from app.production_log_roles import (
 
 class TestHeaderOverride(unittest.TestCase):
     def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp_dir.cleanup)
+        repo_config_dir = os.path.join(path_utils.source_root_path(), "data", "config")
+        isolated_config_dir = os.path.join(
+            self._temp_dir.name,
+            "production-logging-center-glc",
+            "data",
+            "config",
+        )
+        shutil.copytree(repo_config_dir, isolated_config_dir)
+        env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "XDG_DATA_HOME": self._temp_dir.name,
+                "LOCALAPPDATA": self._temp_dir.name,
+            },
+            clear=False,
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        legacy_patch = mock.patch.object(path_utils, "legacy_external_base_paths", return_value=[])
+        legacy_patch.start()
+        self.addCleanup(legacy_patch.stop)
         self.model = ProductionLogModel()
         self.data_handler = self.model.data_handler
 
@@ -95,18 +121,20 @@ class TestHeaderOverride(unittest.TestCase):
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
         from app.views.pyqt6_host_shell_view import PyQt6HostShellView
         from app.controllers.app_controller import Dispatcher
+        from app.security import Gatekeeper
         from launcher import create_qt_application
 
         app = create_qt_application()
-        host_shell = PyQt6HostShellView(theme_name="darkly", runtime_settings={"ui_shell_backend": "pyqt6"})
-        dispatcher = Dispatcher(
-            host_shell,
-            runtime_settings_override={"ui_shell_backend": "pyqt6", "active_ui_shell_backend": "pyqt6"},
-            host_ui_adapter_factory=lambda backend, _d: host_shell.host_ui_adapter if backend == "pyqt6" else None,
-            shell_view_factory=lambda root, _u, _d: root,
-        )
+        with mock.patch.object(Gatekeeper, "_notify_non_secure_general_vault_created", return_value=None):
+            host_shell = PyQt6HostShellView(theme_name="darkly", runtime_settings={"ui_shell_backend": "pyqt6"})
+            dispatcher = Dispatcher(
+                host_shell,
+                runtime_settings_override={"ui_shell_backend": "pyqt6", "active_ui_shell_backend": "pyqt6"},
+                host_ui_adapter_factory=lambda backend, _d: host_shell.host_ui_adapter if backend == "pyqt6" else None,
+                shell_view_factory=lambda root, _u, _d: root,
+            )
 
-        dispatcher.load_module("production_log", use_transition=False)
+            dispatcher.load_module("production_log", use_transition=False)
         prod_controller = dispatcher.active_module_instance or dispatcher.module_registry.get("production_log")
         prod_view = prod_controller.view
 
