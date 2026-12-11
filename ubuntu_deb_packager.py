@@ -399,7 +399,7 @@ def copy_application_payload(config: DebianPackageConfig, package_root: Path, bi
 
     if config.bundle_source.is_dir():
         app_install_dir = ensure_directory(package_root / "opt" / config.package_name)
-        shutil.copytree(config.bundle_source, app_install_dir, dirs_exist_ok=True)
+        shutil.copytree(config.bundle_source, app_install_dir, dirs_exist_ok=True, symlinks=True)
         apply_directory_modes(app_install_dir)
 
         bundle_executable = app_install_dir / config.executable_name
@@ -420,7 +420,7 @@ def copy_application_payload(config: DebianPackageConfig, package_root: Path, bi
 
 
 def build_dpkg_command(package_root: Path, output_path: Path, include_root_owner_group: bool = True) -> list[str]:
-    command = ["dpkg-deb", "--build"]
+    command = ["dpkg-deb", "-Zxz", "-z9", "--build"]
     if include_root_owner_group:
         command.append("--root-owner-group")
     command.extend([str(package_root), str(output_path)])
